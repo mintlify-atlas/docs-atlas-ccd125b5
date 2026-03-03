@@ -1,0 +1,135 @@
+---
+title: Generate slides
+description: Convert image files into video slides with fade-in effects and audio tracks
+---
+
+The `00-generate_slides_from_files.sh` script transforms static images (PNG, JPG, etc.) into video slides with configurable duration, resolution, and fade effects.
+
+## What it does
+
+This script processes a list of input images and generates individual MP4 video files for each image. Each video includes:
+
+- A looping still image at the specified resolution
+- A silent audio track (required for proper video concatenation)
+- A 1-second fade-in effect at the start
+- Configurable duration for how long each slide displays
+
+## Configuration variables
+
+<Info>
+All configuration variables can be set via environment variables before running the script.
+</Info>
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `RESOLUTION` | `1920x1080` | Output video resolution |
+| `FPS` | `30` | Frames per second |
+| `OUTPUT_DIR` | `outputs` | Directory where generated videos are saved |
+| `DURATION` | `5` | Duration of each slide in seconds (falls back to `SLIDE_DURATION`) |
+| `INPUT_IMAGES_SERIALIZED` | Required | Serialized array of input image paths |
+
+<Warning>
+The `INPUT_IMAGES_SERIALIZED` variable must be set, or the script will exit with an error.
+</Warning>
+
+## How it works
+
+<Steps>
+
+<Step title="Prepare environment">
+The script creates the output directory and converts the resolution format from `1920x1080` to `1920:1080` for ffmpeg compatibility.
+</Step>
+
+<Step title="Deserialize input images">
+The script reconstructs the `INPUT_IMAGES` array from the serialized environment variable using `eval`.
+</Step>
+
+<Step title="Process each image">
+For each image file:
+
+1. Validates that the file exists
+2. Generates a slug from the filename (lowercase, underscores, alphanumeric only)
+3. Executes the ffmpeg command to create the video
+4. Appends the output path to `slide_files.txt`
+
+</Step>
+
+</Steps>
+
+## The ffmpeg command
+
+Here's the core ffmpeg command used to generate each slide:
+
+```bash
+ffmpeg -y -loop 1 -r 30 -i "input.png" \
+    -f lavfi -i anullsrc=r=48000:cl=stereo \
+    -vf "format=yuv420p,scale=1920:1080,fade=t=in:st=0:d=1" \
+    -t 5 \
+    -c:v libx264 \
+    -c:a aac \
+    -shortest "outputs/slide.mp4" \
+    -hide_banner -loglevel error
+```
+
+**Breakdown:**
+
+- `-y` - Overwrite output files without asking
+- `-loop 1` - Loop the input image indefinitely
+- `-r 30` - Set input framerate to 30 fps
+- `-f lavfi -i anullsrc=r=48000:cl=stereo` - Generate a silent stereo audio track at 48kHz
+- `-vf "format=yuv420p,scale=1920:1080,fade=t=in:st=0:d=1"` - Video filters:
+  - `format=yuv420p` - Use YUV 4:2:0 pixel format for compatibility
+  - `scale=1920:1080` - Scale to target resolution
+  - `fade=t=in:st=0:d=1` - Fade in over 1 second starting at 0 seconds
+- `-t 5` - Set output duration to 5 seconds
+- `-c:v libx264` - Encode video with H.264 codec
+- `-c:a aac` - Encode audio with AAC codec
+- `-shortest` - Finish encoding when the shortest stream ends
+
+## Usage example
+
+```bash
+# Set configuration
+export RESOLUTION="1920x1080"
+export FPS=30
+export DURATION=5
+export OUTPUT_DIR="outputs"
+
+# Prepare the serialized input array
+export INPUT_IMAGES_SERIALIZED='INPUT_IMAGES=("inputs/intro.png" "inputs/slide1.png" "inputs/slide2.png")'
+
+# Run the script
+./00-generate_slides_from_files.sh
+```
+
+## Output
+
+The script generates:
+
+1. Individual MP4 files in the `OUTPUT_DIR` folder, named using slugified versions of the input filenames
+2. A `slide_files.txt` manifest containing the full paths to all generated videos
+
+**Terminal output:**
+
+```
+🎬 Processing image files into video slides...
+➡️  Encoding: 'inputs/intro.png' -> 'outputs/intro.mp4'
+➡️  Encoding: 'inputs/slide1.png' -> 'outputs/slide1.mp4'
+➡️  Encoding: 'inputs/slide2.png' -> 'outputs/slide2.mp4'
+✅ Done! All videos are in "outputs" folder
+✅ List of generated files can be found at outputs/slide_files.txt
+```
+
+## Filename slugification
+
+The script automatically converts input filenames to clean output names:
+
+- Converts to lowercase
+- Replaces spaces with underscores
+- Removes special characters (keeps only `a-z`, `0-9`, `_`)
+
+**Examples:**
+
+- `My Slide 01.png` → `my_slide_01.mp4`
+- `Introduction (Final).PNG` → `introductionfinal.mp4`
+- `Chapter-2_Overview.jpg` → `chapter2_overview.mp4`

@@ -1,0 +1,281 @@
+---
+title: Compress
+description: Optimize video file size using H.265/HEVC compression while preserving chapters
+---
+
+The `05-compress.sh` script compresses your video using the H.265/HEVC codec to significantly reduce file size while maintaining quality. It preserves chapter metadata and offers configurable compression settings.
+
+## What it does
+
+This script takes a video file with chapters (from script 04) and:
+
+- Re-encodes it using H.265/HEVC for better compression
+- Preserves all chapter metadata
+- Optionally strips audio or compresses it to AAC
+- Adds faststart flag for better web streaming
+- Provides before/after file size comparison
+
+<Info>
+H.265/HEVC typically achieves 25-50% smaller file sizes compared to H.264 at the same quality level.
+</Info>
+
+## Configuration variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OUTPUT_DIR` | `outputs` | Directory containing input and output files |
+| `VIDEO_WITH_CHAPTERS_FILENAME` | `concatenated_video_with_chapters.mp4` | Input video filename |
+| `OPTIMIZED_VIDEO_FILENAME` | `concatenated_video_with_chapters_hevc.mp4` | Output filename |
+| `CRF` | `28` | Constant Rate Factor (0-51): lower = better quality, larger file |
+| `COMPRESSION_PRESET` | `medium` | Encoding speed preset: `ultrafast`, `fast`, `medium`, `slow`, `veryslow` |
+| `STRIP_AUDIO` | `false` | Set to `true` to remove audio track |
+
+<Note>
+The input and output filenames are automatically derived from `CONCATENATED_VIDEO_FILENAME` and `VIDEO_WITH_CHAPTERS_FILENAME` if not explicitly set.
+</Note>
+
+## How it works
+
+<Steps>
+
+<Step title="Validate input">
+The script checks that the input video file exists. If not, it exits with an error.
+</Step>
+
+<Step title="Configure audio settings">
+Based on the `STRIP_AUDIO` variable:
+- If `true`: Sets `-an` flag to remove audio
+- If `false`: Sets AAC compression with 128k bitrate
+</Step>
+
+<Step title="Run H.265 compression">
+Executes ffmpeg with:
+- H.265/HEVC video codec
+- Configured CRF and preset
+- Audio settings (strip or compress)
+- Metadata preservation from the input
+- Faststart flag for web optimization
+</Step>
+
+<Step title="Report results">
+Displays the original file size, new file size, and output location.
+</Step>
+
+</Steps>
+
+## The ffmpeg command
+
+### With audio compression (default)
+
+```bash
+ffmpeg -y -i "outputs/concatenated_video_with_chapters.mp4" \
+    -c:v libx265 \
+    -crf 28 \
+    -preset medium \
+    -c:a aac -b:a 128k \
+    -map_metadata 0 \
+    -movflags +faststart \
+    "outputs/concatenated_video_with_chapters_hevc.mp4" \
+    -hide_banner
+```
+
+### Without audio
+
+```bash
+ffmpeg -y -i "outputs/concatenated_video_with_chapters.mp4" \
+    -c:v libx265 \
+    -crf 28 \
+    -preset medium \
+    -an \
+    -map_metadata 0 \
+    -movflags +faststart \
+    "outputs/concatenated_video_with_chapters_hevc.mp4" \
+    -hide_banner
+```
+
+**Breakdown:**
+
+- `-y` - Overwrite output file without asking
+- `-i "..."` - Input video file
+- `-c:v libx265` - Use H.265/HEVC video codec
+- `-crf 28` - Constant Rate Factor for quality control
+  - Range: 0 (lossless) to 51 (worst quality)
+  - 28 is a sweet spot for H.265 (good quality, reasonable size)
+  - Lower values = better quality, larger files
+  - Higher values = lower quality, smaller files
+- `-preset medium` - Encoding speed/efficiency tradeoff
+  - `ultrafast`, `superfast`, `veryfast`, `faster`, `fast` - Faster encoding, larger files
+  - `medium` - Balanced (recommended)
+  - `slow`, `slower`, `veryslow` - Slower encoding, better compression
+- `-c:a aac -b:a 128k` - Compress audio to AAC at 128 kbps
+- `-an` - Strip audio completely (when `STRIP_AUDIO=true`)
+- `-map_metadata 0` - Preserve all metadata from input (including chapters!)
+- `-movflags +faststart` - Move metadata to the beginning for faster web streaming
+
+<Warning>
+The `-map_metadata 0` flag is crucial for preserving your chapter markers. Don't remove it!
+</Warning>
+
+## CRF quality guide
+
+Choose a CRF value based on your quality/size requirements:
+
+| CRF Range | Quality | Use Case |
+|-----------|---------|----------|
+| 0-17 | Visually lossless | Archival, professional work |
+| 18-23 | Very high quality | High-quality distribution |
+| 24-28 | High quality | **Recommended for most uses** |
+| 29-33 | Medium quality | Web streaming, file size priority |
+| 34+ | Low quality | Maximum compression, low quality acceptable |
+
+<Note>
+For H.265, CRF 28 is roughly equivalent to H.264 CRF 23 in perceived quality.
+</Note>
+
+## Preset comparison
+
+| Preset | Encoding Speed | File Size | Recommended For |
+|--------|---------------|-----------|----------------|
+| `ultrafast` | Fastest | Largest | Testing, previews |
+| `fast` | Fast | Larger | Quick iterations |
+| `medium` | Moderate | **Balanced** | **General use** |
+| `slow` | Slow | Smaller | Final distribution |
+| `veryslow` | Very slow | Smallest | Archival, maximum compression |
+
+<Info>
+Slower presets don't affect quality, only compression efficiency. A slower preset produces a smaller file at the same CRF value.
+</Info>
+
+## Usage examples
+
+### Standard compression
+
+```bash
+# Use defaults (CRF 28, medium preset, keep audio)
+./05-compress.sh
+```
+
+### High quality, smaller file
+
+```bash
+# Lower CRF for better quality, slower preset for better compression
+export CRF=23
+export COMPRESSION_PRESET="slow"
+./05-compress.sh
+```
+
+### Maximum compression
+
+```bash
+# Higher CRF, slower preset, strip audio
+export CRF=30
+export COMPRESSION_PRESET="veryslow"
+export STRIP_AUDIO=true
+./05-compress.sh
+```
+
+### Fast compression for testing
+
+```bash
+export COMPRESSION_PRESET="fast"
+export CRF=28
+./05-compress.sh
+```
+
+## Output
+
+The script generates a compressed video file and displays size comparison.
+
+**Terminal output:**
+
+```
+🔊 Audio will be compressed to AAC.
+⚖️  Optimizing video size using H.265 (HEVC)...
+🛠️  Settings: CRF 28 | Preset medium
+[ffmpeg encoding output]
+---
+✅ Optimization complete!
+Original size: 45M
+New size:      18M
+📍 Location:   outputs/concatenated_video_with_chapters_hevc.mp4
+```
+
+**With audio stripping:**
+
+```
+🔇 Audio will be removed.
+⚖️  Optimizing video size using H.265 (HEVC)...
+🛠️  Settings: CRF 28 | Preset medium
+[ffmpeg encoding output]
+---
+✅ Optimization complete!
+Original size: 45M
+New size:      15M
+📍 Location:   outputs/concatenated_video_with_chapters_hevc.mp4
+```
+
+## Performance expectations
+
+Encoding time varies based on:
+
+- Video length and resolution
+- Chosen preset
+- System hardware (CPU speed, number of cores)
+
+**Approximate encoding speed examples:**
+
+| Preset | Speed on 1080p video | Relative Time |
+|--------|---------------------|---------------|
+| `ultrafast` | ~5x real-time | 1x |
+| `fast` | ~2x real-time | 2.5x |
+| `medium` | ~1x real-time | 5x |
+| `slow` | ~0.5x real-time | 10x |
+| `veryslow` | ~0.2x real-time | 25x |
+
+<Warning>
+H.265 encoding is CPU-intensive and slower than H.264. Budget extra time for compression, especially with `slow` or `veryslow` presets.
+</Warning>
+
+## Verifying chapter preservation
+
+After compression, verify that chapters are still present:
+
+```bash
+ffprobe -v quiet -print_format json -show_chapters \
+        "outputs/concatenated_video_with_chapters_hevc.mp4"
+```
+
+You should see the same chapter data as before compression.
+
+## Hardware acceleration
+
+<Note>
+This script uses software encoding (`libx265`). For faster encoding on compatible hardware, you could modify the script to use hardware-accelerated encoders like `hevc_nvenc` (NVIDIA), `hevc_videotoolbox` (macOS), or `hevc_qsv` (Intel Quick Sync).
+</Note>
+
+## Troubleshooting
+
+### Input video not found
+
+**Error:**
+```
+❌ Error: Input video not found at outputs/concatenated_video_with_chapters.mp4
+```
+
+**Solution:**
+- Ensure you've run script 04 successfully
+- Check the `VIDEO_WITH_CHAPTERS_FILENAME` variable matches your actual filename
+
+### Encoding very slow
+
+**Solution:**
+- Use a faster preset: `export COMPRESSION_PRESET="fast"`
+- Accept larger file size with higher CRF: `export CRF=30`
+- Consider hardware acceleration if available
+
+### File size not reduced enough
+
+**Solution:**
+- Increase CRF value (lower quality, smaller size)
+- Use a slower preset for better compression
+- Enable audio stripping if audio isn't needed

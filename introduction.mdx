@@ -1,0 +1,110 @@
+---
+title: Build Video
+description: Collection of ffmpeg-based shell scripts to merge, generate, and optimize videos with chapters and compression
+---
+
+# Build Video
+
+Build Video is a powerful toolkit of ffmpeg-based shell scripts that automates the entire video production pipeline. From generating video slides from images to adding chapters and compressing the final output, Build Video streamlines the process of creating professional video content.
+
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Get up and running with your first video in minutes
+  </Card>
+  
+  <Card title="Installation" icon="download" href="/installation">
+    Install ffmpeg and set up Build Video scripts
+  </Card>
+  
+  <Card title="Generate slides" icon="images" href="/scripts/generate-slides">
+    Convert images into video slides with fade effects
+  </Card>
+  
+  <Card title="Add chapters" icon="bookmark" href="/scripts/generate-chapters">
+    Create navigable chapters for your videos
+  </Card>
+  
+  <Card title="Compress videos" icon="compress" href="/scripts/compress">
+    Optimize video size with H.265 (HEVC) compression
+  </Card>
+  
+  <Card title="Concatenate clips" icon="link" href="/scripts/concatenate">
+    Merge multiple video clips into a single file
+  </Card>
+</CardGroup>
+
+## What can you build?
+
+Build Video excels at creating structured video content with automated workflows:
+
+- **Tutorial videos** with chapter navigation and title separators
+- **Presentation recordings** combining slides and screen captures
+- **Course content** with organized sections and optimized delivery
+- **Demo reels** merging multiple clips with professional transitions
+
+## Key features
+
+### Automated slide generation
+
+Transform static images into video slides with configurable duration, fade effects, and audio tracks. Perfect for creating title cards and separator screens.
+
+### Chapter management
+
+Automatically generate chapter metadata from your video segments, edit them to your liking, and inject them into the final video for easy navigation.
+
+### Smart concatenation
+
+Merge videos with two modes: fast copy mode for identical specs, or recode mode for clips with different resolutions or frame rates.
+
+### HEVC compression
+
+Reduce video file sizes by 40-60% using H.265 (HEVC) encoding while preserving quality and metadata, including your carefully crafted chapters.
+
+### Configuration-driven
+
+Define your entire video build in a single configuration file with arrays of inputs, titles, and settings. Run scripts in sequence for a complete pipeline.
+
+## How it works
+
+Build Video follows a sequential workflow:
+
+<Steps>
+  <Step title="Generate slides from images">
+    Convert PNG/JPG images into video clips with fade-in effects
+  </Step>
+  
+  <Step title="Create separator titles">
+    Generate black screens with centered white text for section breaks
+  </Step>
+  
+  <Step title="Concatenate all clips">
+    Merge slides, separators, and video recordings in your desired order
+  </Step>
+  
+  <Step title="Generate chapter draft">
+    Automatically create chapter markers based on clip durations
+  </Step>
+  
+  <Step title="Inject chapters">
+    Apply your edited chapter metadata to the video
+  </Step>
+  
+  <Step title="Compress the final output">
+    Optimize file size with H.265 while preserving chapters
+  </Step>
+</Steps>
+
+<Note>
+  Each script can be run independently or as part of the full pipeline. All configuration is centralized in a single `.rc` file.
+</Note>
+
+## Who is this for?
+
+Build Video is ideal for:
+
+- **Content creators** who need to automate repetitive video production tasks
+- **Educators** creating course content with consistent structure
+- **Technical writers** producing tutorial videos and demos
+- **Teams** who want reproducible, version-controlled video builds
+
+If you're comfortable with command-line tools and want fine-grained control over your video pipeline without manual editing software, Build Video is for you.

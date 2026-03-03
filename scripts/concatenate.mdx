@@ -1,0 +1,183 @@
+---
+title: Concatenate
+description: Join multiple video files into a single continuous video
+---
+
+The `02-concatenate.sh` script merges multiple video files into a single concatenated output. It supports both fast copy mode (no re-encoding) and recode mode for clips with different specifications.
+
+## What it does
+
+This script combines a list of video files in the specified order into one continuous video file. It can operate in two modes:
+
+- **Copy mode** (default): Fast concatenation without re-encoding, ideal when all clips have identical specs
+- **Recode mode**: Re-encodes all clips to ensure compatibility, necessary when clips have different resolutions, codecs, or frame rates
+
+## Configuration variables
+
+<Info>
+All configuration variables can be set via environment variables before running the script.
+</Info>
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `RESOLUTION` | `1920x1080` | Output video resolution (used in recode mode) |
+| `FPS` | `30` | Output frames per second (used in recode mode) |
+| `OUTPUT_DIR` | `outputs` | Directory where the concatenated video is saved |
+| `CONCATENATED_VIDEO_FILENAME` | `concatenated_video.mp4` | Name of the output file |
+| `CONCATENATION_MODE` | `copy` | Mode: `copy` for fast merge, `recode` to re-encode |
+| `INPUT_VIDEOS_SERIALIZED` | Required | Serialized array of input video paths |
+
+<Warning>
+The `INPUT_VIDEOS_SERIALIZED` variable must be set, or the script will exit with an error.
+</Warning>
+
+## How it works
+
+<Steps>
+
+<Step title="Generate the manifest">
+The script creates a temporary manifest file listing all input videos. Each line contains `file '/absolute/path/to/video.mp4'`.
+
+If any input file doesn't exist, the script prints a warning and skips it.
+</Step>
+
+<Step title="Run ffmpeg concatenation">
+Depending on the `CONCATENATION_MODE`, the script runs ffmpeg with either:
+- **Copy mode**: Stream copy without re-encoding
+- **Recode mode**: Full re-encoding with standardized settings
+</Step>
+
+<Step title="Clean up">
+The temporary manifest file is deleted.
+</Step>
+
+</Steps>
+
+## The ffmpeg commands
+
+### Copy mode (default)
+
+```bash
+ffmpeg -y -f concat -safe 0 -i manifest.txt \
+       -c copy "outputs/concatenated_video.mp4" \
+       -hide_banner -loglevel error
+```
+
+**Breakdown:**
+
+- `-f concat` - Use the concat demuxer
+- `-safe 0` - Allow absolute file paths in the manifest
+- `-i manifest.txt` - Read the manifest file
+- `-c copy` - Copy all streams without re-encoding (fast)
+
+<Note>
+Copy mode is extremely fast because it doesn't re-encode the videos. However, all input videos must have the same codec, resolution, frame rate, and other parameters.
+</Note>
+
+### Recode mode
+
+```bash
+ffmpeg -y -f concat -safe 0 -i manifest.txt \
+       -vf "scale=1920:1080,format=yuv420p" -r 30 \
+       -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k \
+       "outputs/concatenated_video.mp4" -hide_banner -loglevel error
+```
+
+**Breakdown:**
+
+- `-vf "scale=1920:1080,format=yuv420p"` - Video filters:
+  - `scale=1920:1080` - Resize all videos to the target resolution
+  - `format=yuv420p` - Ensure consistent pixel format
+- `-r 30` - Set output frame rate to 30 fps
+- `-c:v libx264` - Encode video with H.264 codec
+- `-preset fast` - Use fast encoding preset
+- `-crf 23` - Constant Rate Factor for quality (lower = better quality)
+- `-c:a aac` - Encode audio with AAC codec
+- `-b:a 192k` - Audio bitrate of 192 kbps
+
+<Warning>
+Recode mode is much slower than copy mode because it re-encodes all videos. Only use this mode when your input clips have different specifications.
+</Warning>
+
+## Usage example
+
+### Fast concatenation (copy mode)
+
+```bash
+# Set configuration
+export OUTPUT_DIR="outputs"
+export CONCATENATED_VIDEO_FILENAME="final.mp4"
+export CONCATENATION_MODE="copy"
+
+# Prepare the serialized input array
+export INPUT_VIDEOS_SERIALIZED='INPUT_VIDEOS=("outputs/intro.mp4" "outputs/chapter_1.mp4" "outputs/slide1.mp4" "outputs/conclusion.mp4")'
+
+# Run the script
+./02-concatenate.sh
+```
+
+### Re-encoding concatenation (recode mode)
+
+```bash
+# When input videos have different specs
+export CONCATENATION_MODE="recode"
+export RESOLUTION="1920x1080"
+export FPS=30
+export INPUT_VIDEOS_SERIALIZED='INPUT_VIDEOS=("clip1.mp4" "clip2.mov" "clip3.avi")'
+
+# Run the script
+./02-concatenate.sh
+```
+
+## Output
+
+The script generates a single concatenated video file at `${OUTPUT_DIR}/${CONCATENATED_VIDEO_FILENAME}`.
+
+**Terminal output (copy mode):**
+
+```
+📝 Generating manifest...
+🔗 Joining files in 'copy' mode...
+✨ Success! Your concatenated video is ready at: outputs/concatenated_video.mp4
+```
+
+**Terminal output (recode mode):**
+
+```
+📝 Generating manifest...
+🔗 Joining files in 'recode' mode...
+✨ Success! Your concatenated video is ready at: outputs/concatenated_video.mp4
+```
+
+**With warnings:**
+
+```
+📝 Generating manifest...
+⚠️ Warning: File not found -> outputs/missing.mp4
+🔗 Joining files in 'copy' mode...
+✨ Success! Your concatenated video is ready at: outputs/concatenated_video.mp4
+```
+
+## The manifest file format
+
+The temporary manifest file uses ffmpeg's concat demuxer format:
+
+```
+file '/absolute/path/to/outputs/intro.mp4'
+file '/absolute/path/to/outputs/chapter_1.mp4'
+file '/absolute/path/to/outputs/slide1.mp4'
+file '/absolute/path/to/outputs/conclusion.mp4'
+```
+
+<Info>
+The script automatically converts relative paths to absolute paths using `realpath` to ensure compatibility with ffmpeg's concat demuxer.
+</Info>
+
+## Choosing the right mode
+
+| Scenario | Recommended Mode | Reason |
+|----------|------------------|--------|
+| All clips from scripts 00 and 01 | `copy` | All generated with same specs |
+| Mixing different source videos | `recode` | Different codecs/resolutions |
+| Speed is critical | `copy` | No re-encoding overhead |
+| Quality consistency needed | `recode` | Normalizes all parameters |

@@ -1,0 +1,212 @@
+---
+title: Generate chapters
+description: Create an editable chapter metadata draft file from video segments
+---
+
+The `03-generate_chapter_draft.sh` script analyzes a list of video files and generates a draft FFMETADATA file with chapter markers. This file can be edited before injecting chapters into the final video.
+
+## What it does
+
+This script creates a chapter metadata draft by:
+
+- Calculating the cumulative duration of all input videos
+- Generating a chapter for each video segment
+- Automatically creating chapter titles from filenames
+- Outputting an editable FFMETADATA1 format file
+
+<Info>
+The draft file is meant to be reviewed and edited. You can rename chapters, remove sections, or adjust timing before using it in the next step.
+</Info>
+
+## Configuration variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OUTPUT_DIR` | `outputs` | Directory where the draft file is saved |
+| `DRAFT_METADATA_FILE` | `metadata_draft.txt` | Name of the generated draft file |
+| `INPUT_VIDEOS_SERIALIZED` | Required | Serialized array of input video paths (same as concatenation) |
+
+<Warning>
+The `INPUT_VIDEOS_SERIALIZED` variable must be set, or the script will exit with an error. This should be the same list used in the concatenation script.
+</Warning>
+
+## How it works
+
+<Steps>
+
+<Step title="Initialize metadata file">
+The script creates a new FFMETADATA1 file with a global title field.
+
+```
+;FFMETADATA1
+title=My Automated Project
+```
+</Step>
+
+<Step title="Process each video">
+For each input video:
+
+1. Uses `ffprobe` to get the video duration in seconds
+2. Converts duration to milliseconds for precise timing
+3. Calculates the end time (start + duration)
+4. Formats a chapter title from the filename
+5. Writes the chapter block to the metadata file
+6. Updates the cumulative time for the next chapter
+
+</Step>
+
+</Steps>
+
+## The ffprobe command
+
+To get the duration of each video, the script uses:
+
+```bash
+ffprobe -v error -show_entries format=duration \
+        -of default=noprint_wrappers=1:nokey=1 "video.mp4"
+```
+
+**Breakdown:**
+
+- `-v error` - Only show errors, suppress other output
+- `-show_entries format=duration` - Extract only the duration field
+- `-of default=noprint_wrappers=1:nokey=1` - Output format: plain value without wrappers or key names
+
+This returns the duration in seconds as a decimal (e.g., `5.033333`).
+
+## Chapter title formatting
+
+The script automatically formats chapter titles from filenames:
+
+1. Extracts the basename (removes path and extension)
+2. Replaces underscores with spaces
+3. Capitalizes the first letter
+
+**Examples:**
+
+- `intro.mp4` → `Intro`
+- `chapter_1.mp4` → `Chapter 1`
+- `my_awesome_slide.mp4` → `My awesome slide`
+- `section_2_overview.mp4` → `Section 2 overview`
+
+## FFMETADATA format
+
+The generated file uses FFmpeg's FFMETADATA1 format:
+
+```
+;FFMETADATA1
+title=My Automated Project
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=5000
+title=Intro
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=5000
+END=10000
+title=Chapter 1
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=10000
+END=15000
+title=Conclusion
+```
+
+**Format breakdown:**
+
+- `;FFMETADATA1` - Required header (semicolon indicates a comment)
+- `title=...` - Global metadata (video title)
+- `[CHAPTER]` - Marks the start of a chapter block
+- `TIMEBASE=1/1000` - Time is measured in milliseconds
+- `START=0` - Chapter start time in milliseconds
+- `END=5000` - Chapter end time in milliseconds
+- `title=Intro` - Chapter title (displayed in video players)
+
+<Note>
+Chapters must not overlap, and the END time of one chapter should match the START time of the next.
+</Note>
+
+## Usage example
+
+```bash
+# Set configuration
+export OUTPUT_DIR="outputs"
+export DRAFT_METADATA_FILE="metadata_draft.txt"
+
+# Use the same input videos as concatenation
+export INPUT_VIDEOS_SERIALIZED='INPUT_VIDEOS=("outputs/intro.mp4" "outputs/chapter_1.mp4" "outputs/slide1.mp4" "outputs/conclusion.mp4")'
+
+# Run the script
+./03-generate_chapter_draft.sh
+```
+
+## Output
+
+The script generates a draft metadata file at `${OUTPUT_DIR}/${DRAFT_METADATA_FILE}`.
+
+**Terminal output:**
+
+```
+📝 Generating editable chapter draft...
+✅ Draft generated: outputs/metadata_draft.txt
+👉 You can now edit this file to remove sections or rename chapters.
+```
+
+## Editing the draft
+
+After generation, you should:
+
+1. Review the chapter titles and update them to be more descriptive
+2. Remove any unwanted chapters (delete the entire `[CHAPTER]` block)
+3. Verify timing is correct
+4. Save the edited file as `metadata.txt` (without the "_draft" suffix) for use in the next script
+
+**Before editing:**
+
+```
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=5000
+title=Intro
+```
+
+**After editing:**
+
+```
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=5000
+title=Introduction to Build Video
+```
+
+<Warning>
+After editing the draft, rename it to `metadata.txt` (or update the `METADATA_FILE` variable in the next script) before running the chapter injection script.
+</Warning>
+
+## Troubleshooting
+
+### Missing videos
+
+If a video file doesn't exist, the script skips it:
+
+```bash
+if [[ ! -f "${file}" ]]; then continue; fi
+```
+
+No chapter will be created for missing files.
+
+### Duration calculation
+
+The script uses `bc` for precise millisecond calculation:
+
+```bash
+duration_ms=$(echo "${duration} * 1000 / 1" | bc)
+```
+
+This ensures accurate chapter boundaries even for videos with fractional second durations.

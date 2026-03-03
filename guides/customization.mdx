@@ -1,0 +1,391 @@
+---
+title: Customization
+description: How to customize videos with different colors, fonts, durations, codecs, and compression settings
+---
+
+Build Video provides extensive customization options through configuration variables and direct script modifications. This guide shows you how to tailor the output to your specific needs.
+
+## Configuration variables
+
+All scripts use environment variables for customization. You can set these in your config file or inline with commands.
+
+### Global settings
+
+These variables apply across multiple scripts:
+
+```bash
+# Video specifications
+export RESOLUTION="1920x1080"  # Also: "1280x720", "3840x2160" (4K)
+export FPS=30                   # Frames per second: 24, 30, 60
+export OUTPUT_DIR="outputs"     # Where to save generated files
+```
+
+<Accordion title="Supported resolutions">
+- **1280x720** (HD)
+- **1920x1080** (Full HD) - default
+- **2560x1440** (2K)
+- **3840x2160** (4K)
+- **1080x1920** (9:16 portrait for mobile)
+
+Note: Higher resolutions significantly increase processing time and file size.
+</Accordion>
+
+### Slide generation (00-generate_slides_from_files.sh)
+
+Customize how images become video slides:
+
+```bash
+# Duration of each slide
+export SLIDE_DURATION=5         # Seconds each image displays
+
+# Alternative: Use DURATION for backward compatibility
+export DURATION=7
+```
+
+**Inline usage:**
+```bash
+SLIDE_DURATION=3 ./00-generate_slides_from_files.sh
+```
+
+#### Modify fade effects
+
+Edit source/00-generate_slides_from_files.sh:57 to change the fade-in:
+
+```bash
+# Default: 1-second fade-in
+-vf "format=yuv420p,scale=${FF_RES},fade=t=in:st=0:d=1"
+
+# Custom: 2-second fade-in and 1-second fade-out
+-vf "format=yuv420p,scale=${FF_RES},fade=t=in:st=0:d=2,fade=t=out:st=4:d=1"
+```
+
+<Tip>
+For fade-out, set `st` (start time) to `DURATION - fade_duration`. If `DURATION=5`, use `st=4:d=1` for a 1-second fade-out.
+</Tip>
+
+#### Change video codec for slides
+
+Modify source/00-generate_slides_from_files.sh:59-60:
+
+```bash
+# Default: H.264
+-c:v libx264
+
+# Alternative: H.265 (smaller files, slower encoding)
+-c:v libx265 -crf 28
+
+# Alternative: VP9 for web
+-c:v libvpx-vp9 -crf 30
+```
+
+### Separator customization (01-create-separators.sh)
+
+Control the appearance of title screens:
+
+```bash
+export SEPARATOR_DURATION=3     # Seconds to display each title
+```
+
+#### Change colors and fonts
+
+Edit source/01-create-separators.sh:50-54 for extensive text customization:
+
+```bash
+# Default: black background, white text, centered
+ffmpeg -y -f lavfi -i "color=c=black:s=${RESOLUTION}:d=${DURATION}:r=${FPS}" \
+       -f lavfi -i "anullsrc=r=48000:cl=stereo" \
+       -vf "drawtext=text='${text}':fontcolor=white:fontsize=80:x=(w-text_w)/2:y=(h-text_h)/2, \
+            fade=t=in:st=0:d=1" \
+       -c:v libx264 -t "${DURATION}" -pix_fmt yuv420p -c:a aac "${output_file}"
+```
+
+**Customization examples:**
+
+<Accordion title="Blue gradient background">
+```bash
+color=c=blue:s=${RESOLUTION}:d=${DURATION}:r=${FPS}
+
+# Or use gradient filter:
+-f lavfi -i "color=c=0x1e3a8a:s=${RESOLUTION}:d=${DURATION}:r=${FPS}" \
+-vf "drawtext=text='${text}':fontcolor=white:fontsize=80:x=(w-text_w)/2:y=(h-text_h)/2, \
+     fade=t=in:st=0:d=1"
+```
+</Accordion>
+
+<Accordion title="Yellow text with shadow">
+```bash
+drawtext=text='${text}':fontcolor=yellow:fontsize=80:x=(w-text_w)/2:y=(h-text_h)/2:shadowcolor=black:shadowx=2:shadowy=2
+```
+</Accordion>
+
+<Accordion title="Custom font family">
+```bash
+# Specify font file (must be installed on system)
+drawtext=text='${text}':fontfile=/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf:fontcolor=white:fontsize=80:x=(w-text_w)/2:y=(h-text_h)/2
+
+# Or use font name if fontconfig is available
+drawtext=text='${text}':font=Arial:fontcolor=white:fontsize=80:x=(w-text_w)/2:y=(h-text_h)/2
+```
+
+Check available fonts:
+```bash
+fc-list : family | sort | uniq
+```
+</Accordion>
+
+<Accordion title="Top-aligned text with background box">
+```bash
+drawtext=text='${text}':fontcolor=white:fontsize=60:x=(w-text_w)/2:y=100:box=1:boxcolor=black@0.5:boxborderw=10
+```
+</Accordion>
+
+### Concatenation options (02-concatenate.sh)
+
+```bash
+export CONCATENATED_VIDEO_FILENAME="my_video.mp4"
+export CONCATENATION_MODE="copy"  # or "recode"
+```
+
+**When to use each mode:**
+
+| Mode | Speed | Quality | Use when |
+|------|-------|---------|----------|
+| `copy` | Fast (seconds) | Lossless | All input videos have identical specs (codec, resolution, FPS) |
+| `recode` | Slow (minutes) | Slight loss | Videos have different resolutions, codecs, or frame rates |
+
+<Warning>
+Using `copy` mode with mismatched videos can cause sync issues or playback errors.
+</Warning>
+
+#### Customize re-encoding quality
+
+Edit source/02-concatenate.sh:48-51 for recode mode:
+
+```bash
+# Default settings
+ffmpeg -y -f concat -safe 0 -i "${MANIFEST}" \
+       -vf "scale=${FF_RES},format=yuv420p" -r "${FPS}" \
+       -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k \
+       "${OUTPUT_PATH}"
+
+# High quality: slower preset, lower CRF
+-c:v libx264 -preset slow -crf 18 -c:a aac -b:a 256k
+
+# Fast processing: faster preset, higher CRF
+-c:v libx264 -preset veryfast -crf 26 -c:a aac -b:a 128k
+```
+
+### Chapter metadata (03-generate_chapter_draft.sh)
+
+```bash
+export DRAFT_METADATA_FILE="metadata_draft.txt"
+```
+
+The generated draft uses filenames as chapter titles. Customize in source/03-generate_chapter_draft.sh:36-39:
+
+```bash
+# Default: Filename without extension, underscores to spaces, capitalize first letter
+chapter_title=$(basename -- "${file}")
+chapter_title="${chapter_title%.*}"
+chapter_title="${chapter_title//_/ }"
+chapter_title="${chapter_title^}"
+```
+
+**Customization example - uppercase titles:**
+```bash
+chapter_title="${chapter_title^^}"  # All uppercase
+```
+
+**Customization example - strip numeric prefixes:**
+```bash
+# Remove "01-" style prefixes
+chapter_title=$(echo "${chapter_title}" | sed 's/^[0-9]\+-//')
+```
+
+### Compression settings (05-compress.sh)
+
+Fine-tune the final video optimization:
+
+```bash
+export CRF=28                       # Quality: 0 (best) to 51 (worst)
+export COMPRESSION_PRESET="medium"  # Speed vs. compression trade-off
+export STRIP_AUDIO=false            # Set to true to remove audio
+```
+
+#### CRF quality guide
+
+| CRF | Quality | Use case |
+|-----|---------|----------|
+| 18-22 | Excellent | Archival, professional distribution |
+| 23-28 | Good | Web streaming, YouTube (default: 28) |
+| 29-35 | Acceptable | Low-bandwidth, screen recordings |
+| 36+ | Poor | Not recommended |
+
+<Tip>
+H.265 (HEVC) achieves similar quality to H.264 at 4-6 CRF points higher. CRF 28 in H.265 ≈ CRF 23 in H.264.
+</Tip>
+
+#### Preset options
+
+| Preset | Speed | Compression | File size |
+|--------|-------|-------------|----------|
+| `ultrafast` | Fastest | Worst | Largest |
+| `superfast` | Very fast | Poor | Large |
+| `veryfast` | Fast | Fair | Above average |
+| `faster` | Moderate | Good | Average |
+| `fast` | Moderate | Good | Average |
+| `medium` | Moderate | Better | Smaller (default) |
+| `slow` | Slow | Best | Smallest |
+| `slower` | Very slow | Best | Very small |
+| `veryslow` | Extremely slow | Best | Smallest |
+
+**Example - maximum compression:**
+```bash
+export CRF=32
+export COMPRESSION_PRESET="veryslow"
+./05-compress.sh
+```
+
+**Example - fast encoding for testing:**
+```bash
+CRF=28 COMPRESSION_PRESET="veryfast" ./05-compress.sh
+```
+
+#### Audio customization
+
+Edit source/05-compress.sh:23-29 for audio options:
+
+```bash
+# Default: AAC 128k
+AUDIO_OPTS="-c:a aac -b:a 128k"
+
+# Higher quality audio
+AUDIO_OPTS="-c:a aac -b:a 256k"
+
+# Lower quality audio (smaller files)
+AUDIO_OPTS="-c:a aac -b:a 96k"
+
+# Remove audio entirely
+AUDIO_OPTS="-an"
+```
+
+#### Change output codec
+
+Edit source/05-compress.sh:36-42 to use different codecs:
+
+```bash
+# Default: H.265/HEVC
+ffmpeg -y -i "${INPUT_VIDEO}" \
+    -c:v libx265 \
+    -crf "${CRF}" \
+    -preset "${COMPRESSION_PRESET}" \
+    ${AUDIO_OPTS} \
+    -map_metadata 0 \
+    -movflags +faststart \
+    "${FINAL_OPTIMIZED}"
+
+# Alternative: VP9 for web (WebM container)
+ffmpeg -y -i "${INPUT_VIDEO}" \
+    -c:v libvpx-vp9 \
+    -crf "${CRF}" \
+    -b:v 0 \
+    ${AUDIO_OPTS} \
+    -map_metadata 0 \
+    "${FINAL_OPTIMIZED%.mp4}.webm"
+
+# Alternative: AV1 (best compression, very slow)
+ffmpeg -y -i "${INPUT_VIDEO}" \
+    -c:v libaom-av1 \
+    -crf "${CRF}" \
+    -b:v 0 \
+    ${AUDIO_OPTS} \
+    -map_metadata 0 \
+    "${FINAL_OPTIMIZED}"
+```
+
+<Warning>
+AV1 encoding is extremely slow. A 5-minute video can take hours to encode on consumer hardware.
+</Warning>
+
+## Advanced customization examples
+
+### Example 1: Vertical videos for social media
+
+Create 9:16 aspect ratio videos:
+
+```bash
+export RESOLUTION="1080x1920"
+export FPS=30
+export SLIDE_DURATION=3
+```
+
+Adjust text size in source/01-create-separators.sh:52:
+```bash
+fontsize=100  # Larger text for vertical format
+```
+
+### Example 2: Silent screencast with no audio
+
+Completely remove audio throughout the pipeline:
+
+**In 00-generate_slides_from_files.sh:56**, remove the audio input:
+```bash
+# Remove this line:
+-f lavfi -i anullsrc=r=48000:cl=stereo \
+
+# Add -an flag:
+ffmpeg -y -loop 1 -r "${FPS}" -i "$file" \
+    -vf "format=yuv420p,scale=${FF_RES},fade=t=in:st=0:d=1" \
+    -t "${DURATION}" \
+    -c:v libx264 \
+    -an \
+    "${output_file}"
+```
+
+**In 05-compress.sh:**
+```bash
+export STRIP_AUDIO=true
+```
+
+### Example 3: Add watermark to all slides
+
+Edit source/00-generate_slides_from_files.sh:57 to overlay a logo:
+
+```bash
+-vf "format=yuv420p,scale=${FF_RES},fade=t=in:st=0:d=1,movie=watermark.png[watermark];[in][watermark]overlay=W-w-10:H-h-10[out]"
+```
+
+This places `watermark.png` in the bottom-right corner with 10px padding.
+
+### Example 4: Different durations per slide
+
+For variable slide durations, skip the batch script and encode individually:
+
+```bash
+DURATION=5 ffmpeg -y -loop 1 -r 30 -i intro.png -vf "scale=1920:1080" -t 5 -c:v libx264 outputs/intro.mp4
+DURATION=10 ffmpeg -y -loop 1 -r 30 -i main.png -vf "scale=1920:1080" -t 10 -c:v libx264 outputs/main.mp4
+DURATION=3 ffmpeg -y -loop 1 -r 30 -i outro.png -vf "scale=1920:1080" -t 3 -c:v libx264 outputs/outro.mp4
+```
+
+## Testing your customizations
+
+After modifying scripts:
+
+1. **Test on small samples** - Use short videos or single images
+2. **Check output** - Verify resolution, duration, and quality
+3. **Measure encoding time** - Profile performance impact
+4. **Validate compatibility** - Test playback across devices
+
+```bash
+# Quick test with a single image
+INPUT_IMAGES=("test.png") \
+INPUT_IMAGES_SERIALIZED='declare -a INPUT_IMAGES=([0]="test.png")' \
+SLIDE_DURATION=2 \
+./00-generate_slides_from_files.sh
+```
+
+## Next steps
+
+- Return to the [complete workflow](/guides/complete-workflow) to apply your customizations
+- Check the [troubleshooting guide](/guides/troubleshooting) if customizations cause errors
+- Review [FFmpeg filters documentation](https://ffmpeg.org/ffmpeg-filters.html) for more advanced effects

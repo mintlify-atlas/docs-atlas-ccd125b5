@@ -1,0 +1,234 @@
+---
+title: Inject chapters
+description: Add chapter metadata to your concatenated video file
+---
+
+The `04-inject_chapters.sh` script injects chapter markers from an edited metadata file into your concatenated video. This enables chapter navigation in video players.
+
+## What it does
+
+This script takes:
+
+- An existing concatenated video file (from script 02)
+- An edited metadata file (based on the draft from script 03)
+
+And produces a new video file with embedded chapter markers that video players can recognize and navigate.
+
+<Info>
+This operation uses stream copy mode, so it's very fast and doesn't re-encode the video.
+</Info>
+
+## Configuration variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OUTPUT_DIR` | `outputs` | Directory containing input and output files |
+| `CONCATENATED_VIDEO_FILENAME` | `concatenated_video.mp4` | Name of the input video (from script 02) |
+| `METADATA_FILE` | `metadata.txt` | Name of the metadata file to inject |
+| `VIDEO_WITH_CHAPTERS_FILENAME` | `concatenated_video_with_chapters.mp4` | Name of the output file with chapters |
+
+<Warning>
+The script expects `metadata.txt` (not `metadata_draft.txt`) to exist in the output directory. Make sure you've edited and renamed the draft file before running this script.
+</Warning>
+
+## How it works
+
+<Steps>
+
+<Step title="Validate metadata file">
+The script checks that the metadata file exists at `${OUTPUT_DIR}/${METADATA_FILE}`.
+
+If not found, it exits with an error message.
+</Step>
+
+<Step title="Inject chapters with ffmpeg">
+The script runs ffmpeg with two inputs:
+1. The video file
+2. The metadata file
+
+It uses `-map_metadata 1` to pull chapter data from the second input (the metadata file) and `-codec copy` to avoid re-encoding.
+</Step>
+
+</Steps>
+
+## The ffmpeg command
+
+```bash
+ffmpeg -y -i "outputs/concatenated_video.mp4" \
+       -i "outputs/metadata.txt" \
+       -map_metadata 1 \
+       -codec copy \
+       "outputs/concatenated_video_with_chapters.mp4" \
+       -hide_banner -loglevel error
+```
+
+**Breakdown:**
+
+- `-y` - Overwrite output file without asking
+- `-i "outputs/concatenated_video.mp4"` - First input: the video file
+- `-i "outputs/metadata.txt"` - Second input: the metadata file
+- `-map_metadata 1` - Copy metadata from input 1 (the metadata file, 0-indexed)
+- `-codec copy` - Copy all streams without re-encoding
+  - Video stream: copied as-is
+  - Audio stream: copied as-is
+  - Metadata: copied from the metadata file
+
+<Note>
+Because this uses `-codec copy`, the operation is very fast (usually just a few seconds) and doesn't degrade video quality.
+</Note>
+
+## Usage example
+
+### Basic usage
+
+```bash
+# Ensure you have the edited metadata file
+# outputs/metadata.txt should exist
+
+# Set configuration (optional, uses defaults)
+export OUTPUT_DIR="outputs"
+export CONCATENATED_VIDEO_FILENAME="concatenated_video.mp4"
+export METADATA_FILE="metadata.txt"
+export VIDEO_WITH_CHAPTERS_FILENAME="concatenated_video_with_chapters.mp4"
+
+# Run the script
+./04-inject_chapters.sh
+```
+
+### Custom filenames
+
+```bash
+export OUTPUT_DIR="outputs"
+export CONCATENATED_VIDEO_FILENAME="final.mp4"
+export METADATA_FILE="chapters.txt"
+export VIDEO_WITH_CHAPTERS_FILENAME="final_with_chapters.mp4"
+
+./04-inject_chapters.sh
+```
+
+## Output
+
+The script generates a new video file with embedded chapter metadata at `${OUTPUT_DIR}/${VIDEO_WITH_CHAPTERS_FILENAME}`.
+
+**Terminal output (success):**
+
+```
+💉 Injecting edited chapters into outputs/concatenated_video.mp4...
+✨ Done! Video with chapters is available at outputs/concatenated_video_with_chapters.mp4
+```
+
+**Terminal output (error):**
+
+```
+❌ Error: outputs/metadata.txt not found. Run the generator first.
+```
+
+## Verifying chapters
+
+After injection, you can verify that chapters were successfully embedded:
+
+### Using ffprobe
+
+```bash
+ffprobe -v quiet -print_format json -show_chapters \
+        "outputs/concatenated_video_with_chapters.mp4"
+```
+
+This outputs JSON with all chapter information:
+
+```json
+{
+  "chapters": [
+    {
+      "id": 0,
+      "time_base": "1/1000",
+      "start": 0,
+      "start_time": "0.000000",
+      "end": 5000,
+      "end_time": "5.000000",
+      "tags": {
+        "title": "Introduction"
+      }
+    },
+    {
+      "id": 1,
+      "time_base": "1/1000",
+      "start": 5000,
+      "start_time": "5.000000",
+      "end": 10000,
+      "end_time": "10.000000",
+      "tags": {
+        "title": "Chapter 1"
+      }
+    }
+  ]
+}
+```
+
+### Using a video player
+
+Open the video in a player that supports chapters:
+
+- **VLC**: Right-click → Playback → Chapter
+- **QuickTime**: View → Show Chapters
+- **mpv**: Press `SHIFT+O` to see chapter list
+
+## Workflow integration
+
+This script is part of a sequential workflow:
+
+<Steps>
+
+<Step title="Run script 02">
+Concatenate your videos into a single file.
+</Step>
+
+<Step title="Run script 03">
+Generate the chapter metadata draft.
+</Step>
+
+<Step title="Edit the draft">
+Manually edit `metadata_draft.txt` and save it as `metadata.txt`.
+</Step>
+
+<Step title="Run script 04">
+Inject the edited chapters into your concatenated video.
+</Step>
+
+</Steps>
+
+## Common issues
+
+### Metadata file not found
+
+**Error:**
+```
+❌ Error: outputs/metadata.txt not found. Run the generator first.
+```
+
+**Solution:**
+- Make sure you've run script 03 to generate the draft
+- Rename `metadata_draft.txt` to `metadata.txt` after editing
+- Or update the `METADATA_FILE` variable to point to your edited file
+
+### Chapters not appearing in player
+
+**Possible causes:**
+- The metadata file format is incorrect
+- The video player doesn't support chapter markers
+- Chapter times exceed video duration
+
+**Solution:**
+- Verify the metadata file format matches FFMETADATA1 specification
+- Use ffprobe to confirm chapters are embedded (see "Verifying chapters" above)
+- Test with a different video player that supports chapters
+
+### Input video not found
+
+**Error:**
+ffmpeg will fail silently or show an error about the input file.
+
+**Solution:**
+- Ensure the concatenated video exists at `${OUTPUT_DIR}/${CONCATENATED_VIDEO_FILENAME}`
+- Check that you've run script 02 successfully
+- Verify the `CONCATENATED_VIDEO_FILENAME` variable matches your actual filename

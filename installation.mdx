@@ -1,0 +1,188 @@
+---
+title: Installation
+description: Install ffmpeg and set up Build Video scripts on your system
+---
+
+# Installation
+
+Build Video requires ffmpeg and a bash shell. The scripts are designed to run on Linux, macOS, and Windows (via WSL or Git Bash).
+
+## Prerequisites
+
+### ffmpeg
+
+All Build Video scripts depend on ffmpeg for video processing. You'll also need ffprobe (included with ffmpeg) for duration calculations.
+
+<CodeGroup>
+
+```bash Ubuntu/Debian
+sudo apt update
+sudo apt install ffmpeg
+```
+
+```bash macOS
+brew install ffmpeg
+```
+
+```bash Fedora/RHEL
+sudo dnf install ffmpeg
+```
+
+```bash Arch Linux
+sudo pacman -S ffmpeg
+```
+
+</CodeGroup>
+
+Verify your installation:
+
+```bash
+ffmpeg -version
+ffprobe -version
+```
+
+<Note>
+  For H.265 (HEVC) compression support, ensure your ffmpeg build includes `libx265`. Most package manager installations include this by default.
+</Note>
+
+### Bash shell
+
+Build Video requires bash 4.0 or later for array handling and string manipulation features.
+
+Check your bash version:
+
+```bash
+bash --version
+```
+
+If you're on macOS with an older bash, upgrade via Homebrew:
+
+```bash
+brew install bash
+```
+
+### bc calculator (for chapter generation)
+
+The chapter generation script uses `bc` for floating-point duration calculations:
+
+<CodeGroup>
+
+```bash Ubuntu/Debian
+sudo apt install bc
+```
+
+```bash macOS
+brew install bc
+```
+
+```bash Fedora/RHEL
+sudo dnf install bc
+```
+
+</CodeGroup>
+
+## Get the scripts
+
+Clone the Build Video repository:
+
+```bash
+git clone https://github.com/yourusername/build-video.git
+cd build-video
+```
+
+Make all scripts executable:
+
+```bash
+chmod +x *.sh
+```
+
+## Directory structure
+
+Build Video expects the following structure:
+
+```
+build-video/
+├── 00-generate_slides_from_files.sh
+├── 01-create-separators.sh
+├── 02-concatenate.sh
+├── 03-generate_chapter_draft.sh
+├── 04-inject_chapters.sh
+├── 05-compress.sh
+├── 06-remove_intermediate_videos.sh
+├── config_build_template.rc
+├── inputs/          # Your source images and videos
+└── outputs/         # Generated videos and metadata
+```
+
+<Note>
+  The `inputs/` and `outputs/` directories will be created automatically when you run the scripts.
+</Note>
+
+## Configuration file
+
+Copy the template configuration file to create your own:
+
+```bash
+cp config_build_template.rc config_build.rc
+```
+
+This file contains all settings for your video build:
+
+- Resolution and frame rate
+- Input images and videos
+- Separator titles
+- Concatenation order
+- Compression settings
+
+<Warning>
+  Add `config_build.rc` to your `.gitignore` if it contains project-specific paths or sensitive information.
+</Warning>
+
+## Test your installation
+
+Create a simple test to verify everything works:
+
+```bash
+# Create a test input directory
+mkdir -p inputs
+
+# Generate a test image (requires ImageMagick, or use any PNG/JPG)
+convert -size 1920x1080 xc:blue -pointsize 100 -fill white \
+  -gravity center -annotate +0+0 'Test Slide' inputs/test.png
+
+# Or download a sample image
+curl -o inputs/test.png https://via.placeholder.com/1920x1080/0000FF/FFFFFF?text=Test+Slide
+```
+
+Set environment variables and run the slide generator:
+
+```bash
+export RESOLUTION="1920x1080"
+export FPS=30
+export OUTPUT_DIR="outputs"
+export SLIDE_DURATION=3
+export INPUT_IMAGES_SERIALIZED=$(declare -p INPUT_IMAGES)
+INPUT_IMAGES=("inputs/test.png")
+
+./00-generate_slides_from_files.sh
+```
+
+If successful, you'll see:
+
+```
+🎬 Processing image files into video slides...
+➡️  Encoding: 'inputs/test.png' -> 'outputs/test.mp4'
+✅ Done! All videos are in "outputs" folder
+```
+
+<Note>
+  In practice, you'll source your configuration file instead of setting variables manually. See the [quickstart guide](/quickstart) for the recommended workflow.
+</Note>
+
+## Next steps
+
+Now that Build Video is installed, you're ready to create your first video:
+
+- Follow the [quickstart guide](/quickstart) to build a complete video
+- Learn about [configuration options](/configuration/overview) for customizing your pipeline
+- Explore [individual scripts](/scripts/generate-slides) to understand each step

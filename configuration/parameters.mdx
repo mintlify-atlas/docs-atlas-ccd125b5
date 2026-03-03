@@ -1,0 +1,233 @@
+---
+title: Configuration parameters
+description: Complete reference of all configuration parameters available in Build Video
+---
+
+This page documents every configuration parameter available in the `config_build_template.rc` file.
+
+## Common parameters
+
+These parameters define basic video properties that apply across all operations.
+
+<ParamField path="RESOLUTION" type="string" default="1920x1080">
+  Video resolution in `width x height` format. This resolution is applied to all generated videos (slides and separators) and should match your source video resolution for best results.
+  
+  **Common values:**
+  - `1920x1080` (Full HD)
+  - `1280x720` (HD)
+  - `3840x2160` (4K)
+</ParamField>
+
+<ParamField path="FPS" type="integer" default="30">
+  Frames per second for generated videos. Standard values are 24, 30, or 60.
+</ParamField>
+
+<ParamField path="OUTPUT_DIR" type="string" default="outputs">
+  Directory where generated and processed videos will be saved. The directory will be created if it doesn't exist.
+</ParamField>
+
+## Slides configuration
+
+Parameters for converting static images into video slides.
+
+<ParamField path="INPUT_IMAGES" type="array" default="['inputs/front_page.png', 'inputs/back_page.png', 'inputs/useful_references.png']">
+  Array of image file paths to be converted into video slides. Each image will be rendered as a video clip with the duration specified by `SLIDE_DURATION`.
+  
+  Images should be in a format supported by ffmpeg (PNG, JPG, etc.) and ideally match the `RESOLUTION` setting.
+  
+  ```bash
+  INPUT_IMAGES=(
+      "inputs/front_page.png"
+      "inputs/back_page.png"
+      "inputs/useful_references.png"
+  )
+  ```
+</ParamField>
+
+<ParamField path="INPUT_IMAGES_SERIALIZED" type="string">
+  Serialized version of the `INPUT_IMAGES` array for export to child processes. Set automatically using `$(declare -p INPUT_IMAGES)`.
+</ParamField>
+
+<ParamField path="SLIDE_DURATION" type="integer" default="5">
+  Duration in seconds for each image slide. All slides use the same duration.
+</ParamField>
+
+## Separators configuration
+
+Parameters for generating separator videos with custom titles.
+
+<ParamField path="SEPARATOR_TITLES" type="array" default="['OSM Installation and Setup', 'VIM and Cluster Registration', ...]">
+  Array of section titles to generate as separator videos. Each title will be rendered as a video clip that acts as a transition between sections.
+  
+  Spaces in titles are handled automatically. The titles are typically converted to snake_case for output filenames.
+  
+  ```bash
+  SEPARATOR_TITLES=(
+      "OSM Installation and Setup"
+      "VIM and Cluster Registration"
+      "OKA Addition"
+      "App Instantiation"
+      "App Update"
+      "App Deletion"
+  )
+  ```
+</ParamField>
+
+<ParamField path="SEPARATOR_TITLES_SERIALIZED" type="string">
+  Serialized version of the `SEPARATOR_TITLES` array for export to child processes. Set automatically using `$(declare -p SEPARATOR_TITLES)`.
+</ParamField>
+
+<ParamField path="SEPARATOR_DURATION" type="integer" default="5">
+  Duration in seconds for each separator video. All separators use the same duration.
+</ParamField>
+
+## Concatenation configuration
+
+Parameters controlling how video clips are merged together.
+
+<ParamField path="INPUT_VIDEOS" type="array">
+  Sorted list of videos to concatenate in the exact order they should appear in the final output. This can include:
+  - Generated slide videos (from `outputs/`)
+  - Generated separator videos (from `outputs/`)
+  - Source video files (from `inputs/` or any other location)
+  
+  Files with spaces in names should be quoted.
+  
+  ```bash
+  INPUT_VIDEOS=(
+      outputs/front_page.mp4
+      outputs/osm_installation_and_setup.mp4
+      'inputs/202601 Instalación OSM Rel 19.mp4'
+      'inputs/202601 Fin instalación OSM.mp4'
+      outputs/vim_and_cluster_registration.mp4
+  )
+  ```
+  
+  **Tips:**
+  - Check `outputs/slide_files.txt` for generated slide filenames
+  - Check `outputs/separator_files.txt` for generated separator filenames
+  - List files in the exact order you want them joined
+</ParamField>
+
+<ParamField path="INPUT_VIDEOS_SERIALIZED" type="string">
+  Serialized version of the `INPUT_VIDEOS` array for export to child processes. Set automatically using `$(declare -p INPUT_VIDEOS)`.
+</ParamField>
+
+<ParamField path="CONCATENATED_VIDEO_FILENAME" type="string">
+  Filename for the concatenated output video. The default includes a timestamp:
+  
+  ```bash
+  TODAY=$(date +%Y%m%d)
+  export CONCATENATED_VIDEO_FILENAME="${TODAY}_(full)_OSM_Tutorial_Declarative_Operations.mp4"
+  ```
+  
+  The video will be saved in the `OUTPUT_DIR`.
+</ParamField>
+
+<ParamField path="CONCATENATION_MODE" type="string" default="copy">
+  Encoding mode for concatenation:
+  - `copy` - Fast, stream-copy mode. All clips must have identical specs (codec, resolution, framerate)
+  - `recode` - Re-encodes all clips, slower but handles mixed formats. Use if clips have different specifications
+</ParamField>
+
+## Chapters configuration
+
+Parameters for adding chapter markers to the final video.
+
+<ParamField path="DRAFT_METADATA_FILE" type="string" default="metadata_draft.txt">
+  Path to the draft metadata file containing chapter information. This file is typically generated automatically and then manually edited to add chapter titles.
+</ParamField>
+
+<ParamField path="METADATA_FILE" type="string" default="metadata.txt">
+  Path to the final metadata file with chapter markers and titles. This is the edited version of the draft that will be embedded in the video.
+</ParamField>
+
+<ParamField path="VIDEO_WITH_CHAPTERS_FILENAME" type="string">
+  Filename for the output video with embedded chapter markers. Automatically derived from `CONCATENATED_VIDEO_FILENAME`:
+  
+  ```bash
+  export VIDEO_WITH_CHAPTERS_FILENAME="${CONCATENATED_VIDEO_FILENAME%.mp4}_with_chapters.mp4"
+  ```
+</ParamField>
+
+## Compression configuration
+
+Parameters for video optimization and compression.
+
+<ParamField path="CRF" type="integer" default="28">
+  Constant Rate Factor for H.265/HEVC encoding. Controls quality vs file size:
+  - `0` - Lossless (largest file)
+  - `28` - Great sweet spot for H.265 (recommended)
+  - `51` - Worst quality (smallest file)
+  
+  Lower values = higher quality and larger files. Higher values = lower quality and smaller files.
+</ParamField>
+
+<ParamField path="PRESET" type="string" default="medium">
+  Encoding speed preset. Controls compression efficiency vs encoding time:
+  - `ultrafast`, `superfast`, `veryfast`, `faster`, `fast` - Faster encoding, larger files
+  - `medium` - Balanced (recommended)
+  - `slow`, `slower`, `veryslow` - Slower encoding, better compression
+  
+  Slower presets produce smaller files with the same quality (CRF) but take longer to encode.
+</ParamField>
+
+<ParamField path="STRIP_AUDIO" type="boolean" default="false">
+  Whether to remove audio from the optimized video:
+  - `true` - Remove audio track (uses ffmpeg `-an` flag)
+  - `false` - Keep audio track
+</ParamField>
+
+<ParamField path="OPTIMIZED_VIDEO_FILENAME" type="string">
+  Filename for the final optimized video. Automatically derived from `VIDEO_WITH_CHAPTERS_FILENAME`:
+  
+  ```bash
+  export OPTIMIZED_VIDEO_FILENAME="${VIDEO_WITH_CHAPTERS_FILENAME%.mp4}_hevc.mp4"
+  ```
+  
+  The `_hevc` suffix indicates the video uses H.265/HEVC encoding.
+</ParamField>
+
+## Example configuration
+
+Here's a minimal configuration example:
+
+```bash
+# Common parameters
+export RESOLUTION="1920x1080"
+export FPS=30
+export OUTPUT_DIR="outputs"
+
+# Slides
+INPUT_IMAGES=(
+    "inputs/title.png"
+    "inputs/credits.png"
+)
+export INPUT_IMAGES_SERIALIZED=$(declare -p INPUT_IMAGES)
+export SLIDE_DURATION=5
+
+# Separators
+SEPARATOR_TITLES=(
+    "Introduction"
+    "Main Content"
+    "Conclusion"
+)
+export SEPARATOR_TITLES_SERIALIZED=$(declare -p SEPARATOR_TITLES)
+export SEPARATOR_DURATION=3
+
+# Concatenation
+INPUT_VIDEOS=(
+    outputs/title.mp4
+    outputs/introduction.mp4
+    inputs/main_video.mp4
+    outputs/conclusion.mp4
+    outputs/credits.mp4
+)
+export INPUT_VIDEOS_SERIALIZED=$(declare -p INPUT_VIDEOS)
+export CONCATENATION_MODE="copy"
+
+# Compression
+export CRF=28
+export PRESET="medium"
+export STRIP_AUDIO=false
+```

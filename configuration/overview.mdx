@@ -1,0 +1,94 @@
+---
+title: Configuration overview
+description: Understanding the Build Video configuration system and how to customize your video builds
+---
+
+The Build Video scripts use a centralized configuration file to control all aspects of video generation, merging, and optimization. This allows you to customize output quality, define video segments, and manage the complete video assembly workflow.
+
+## Configuration file
+
+The main configuration file is `config_build_template.rc`, which contains all the settings needed for the video build process. This file exports shell variables that are used by the various scripts in the Build Video toolkit.
+
+### Using the configuration
+
+The configuration file is typically sourced at the beginning of each script:
+
+```bash
+source config_build_template.rc
+```
+
+This makes all exported variables available to the script execution environment.
+
+### Creating your own configuration
+
+To customize the build for your project:
+
+1. Copy the template configuration file:
+   ```bash
+   cp config_build_template.rc config_build.rc
+   ```
+
+2. Edit `config_build.rc` with your specific settings
+
+3. Update your build scripts to source your custom configuration:
+   ```bash
+   source config_build.rc
+   ```
+
+## Configuration sections
+
+The configuration file is organized into logical sections:
+
+### Common parameters
+
+Define basic video properties like resolution and frame rate that apply across all generated and processed videos.
+
+### Slides configuration
+
+Specify input images to be rendered as video slides, along with their duration. This is useful for creating title cards, reference pages, or any static content.
+
+### Separators configuration
+
+Define section separator videos with custom titles. These act as transitions or chapter markers between video segments.
+
+### Concatenation settings
+
+Control how individual video clips are merged together, including the order of videos and encoding mode.
+
+### Chapters metadata
+
+Configure chapter markers and metadata files for the final video output.
+
+### Compression settings
+
+Define video optimization parameters like codec, quality level (CRF), encoding preset, and audio handling.
+
+## Working with arrays
+
+Several configuration parameters use bash arrays for lists of items:
+
+```bash
+INPUT_IMAGES=(
+    "inputs/front_page.png"
+    "inputs/back_page.png"
+)
+export INPUT_IMAGES_SERIALIZED=$(declare -p INPUT_IMAGES)
+```
+
+The serialization pattern `$(declare -p ARRAY_NAME)` ensures the array can be properly exported and used by child processes.
+
+## Example workflow
+
+A typical configuration workflow:
+
+1. Set common video properties (resolution, FPS)
+2. Define slide images and separator titles
+3. List all video segments in concatenation order
+4. Configure chapter metadata files
+5. Set compression and optimization parameters
+
+Each section builds on the previous, creating a complete pipeline from source images and videos to the final optimized output.
+
+## Next steps
+
+See the [parameters reference](/configuration/parameters) for detailed documentation of every configuration option.

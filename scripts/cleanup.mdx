@@ -1,0 +1,219 @@
+---
+title: Cleanup
+description: Remove intermediate video files to save disk space
+---
+
+The `06-remove_intermediate_videos.sh` script removes intermediate video files generated during the build process, keeping only the final optimized output.
+
+## What it does
+
+This cleanup script deletes:
+
+- The concatenated video (from script 02) - if `CONCATENATED_VIDEO_FILENAME` is set
+- The video with chapters (from script 04) - if `VIDEO_WITH_CHAPTERS_FILENAME` is set
+
+<Info>
+This script only removes intermediate files. The final optimized video and individual slide/separator videos are preserved.
+</Info>
+
+## Configuration variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OUTPUT_DIR` | `outputs` | Directory containing the intermediate files |
+| `CONCATENATED_VIDEO_FILENAME` | - | Name of the concatenated video to delete (optional) |
+| `VIDEO_WITH_CHAPTERS_FILENAME` | - | Name of the video with chapters to delete (optional) |
+
+<Note>
+If the filename variables are not set, the script won't attempt to delete those files. This makes it safe to run even if you've customized your workflow.
+</Note>
+
+## How it works
+
+<Steps>
+
+<Step title="Check concatenated video">
+If `CONCATENATED_VIDEO_FILENAME` is defined:
+1. Constructs the full path: `${OUTPUT_DIR}/${CONCATENATED_VIDEO_FILENAME}`
+2. Checks if the file exists
+3. Deletes it if found, or warns if not found
+</Step>
+
+<Step title="Check video with chapters">
+If `VIDEO_WITH_CHAPTERS_FILENAME` is defined:
+1. Constructs the full path: `${OUTPUT_DIR}/${VIDEO_WITH_CHAPTERS_FILENAME}`
+2. Checks if the file exists
+3. Deletes it if found, or warns if not found
+</Step>
+
+</Steps>
+
+## Usage examples
+
+### Standard cleanup after full workflow
+
+```bash
+# Set the same variables used in scripts 02 and 04
+export OUTPUT_DIR="outputs"
+export CONCATENATED_VIDEO_FILENAME="concatenated_video.mp4"
+export VIDEO_WITH_CHAPTERS_FILENAME="concatenated_video_with_chapters.mp4"
+
+# Run cleanup
+./06-remove_intermediate_videos.sh
+```
+
+### Cleanup with custom filenames
+
+```bash
+# Match your custom filenames from the build process
+export OUTPUT_DIR="outputs"
+export CONCATENATED_VIDEO_FILENAME="final.mp4"
+export VIDEO_WITH_CHAPTERS_FILENAME="final_with_chapters.mp4"
+
+./06-remove_intermediate_videos.sh
+```
+
+### Selective cleanup
+
+```bash
+# Only remove the concatenated video, keep the one with chapters
+export OUTPUT_DIR="outputs"
+export CONCATENATED_VIDEO_FILENAME="concatenated_video.mp4"
+# Don't set VIDEO_WITH_CHAPTERS_FILENAME
+
+./06-remove_intermediate_videos.sh
+```
+
+## Output
+
+**Terminal output (both files found):**
+
+```
+🗑️  Removed intermediate file: outputs/concatenated_video.mp4
+🗑️  Removed intermediate file: outputs/concatenated_video_with_chapters.mp4
+```
+
+**Terminal output (files not found):**
+
+```
+⚠️ Warning: Intermediate file not found, skipping deletion: outputs/concatenated_video.mp4
+⚠️  Warning: Intermediate file not found, skipping deletion: outputs/concatenated_video_with_chapters.mp4
+```
+
+**Terminal output (variables not set):**
+
+```
+(no output - script completes silently)
+```
+
+## What gets kept
+
+After running this cleanup script, your `OUTPUT_DIR` should contain:
+
+- Individual slide videos (from script 00)
+- Individual separator videos (from script 01)
+- The final optimized HEVC video (from script 05)
+- Metadata files (`metadata_draft.txt`, `metadata.txt`)
+- File lists (`slide_files.txt`, `separator_files.txt`)
+
+## What gets removed
+
+The script removes:
+
+- The concatenated video without chapters (intermediate from script 02)
+- The H.264 video with chapters (intermediate from script 04)
+
+<Info>
+These intermediate files can be large (potentially gigabytes), so removing them can free up significant disk space.
+</Info>
+
+## Disk space savings
+
+**Typical file sizes for a 5-minute video:**
+
+| File | Approximate Size |
+|------|------------------|
+| Individual slides/separators | 5-10 MB each |
+| Concatenated video (H.264) | 200-500 MB |
+| Video with chapters (H.264) | 200-500 MB |
+| Final optimized (H.265) | 80-200 MB |
+
+**Space saved:** 400-1000 MB (by removing the two intermediate files)
+
+## Workflow integration
+
+This script should be run after the complete video build process:
+
+<Steps>
+
+<Step title="Build all videos">
+Run scripts 00, 01, 02, 03, 04, and 05 to create your final optimized video.
+</Step>
+
+<Step title="Verify final output">
+Confirm that the final optimized video is correct and contains chapters.
+</Step>
+
+<Step title="Run cleanup">
+Execute script 06 to remove intermediate files and save disk space.
+</Step>
+
+</Steps>
+
+<Warning>
+Only run this cleanup script after you've verified that your final video is correct. Once the intermediate files are deleted, you'll need to re-run the entire pipeline to regenerate them.
+</Warning>
+
+## Safety features
+
+The script includes several safety mechanisms:
+
+1. **Variable checks**: Only deletes files if the corresponding variable is set
+2. **Existence checks**: Verifies files exist before attempting deletion
+3. **Warnings**: Notifies you when expected files aren't found
+4. **No wildcards**: Only deletes specifically named files, not patterns
+
+## Recovering deleted files
+
+If you accidentally delete intermediate files and need them back:
+
+<Steps>
+
+<Step title="Re-run concatenation">
+If you still have the individual slide/separator videos, re-run script 02 to recreate the concatenated video.
+</Step>
+
+<Step title="Re-inject chapters">
+If you still have the metadata file, re-run script 04 to recreate the video with chapters.
+</Step>
+
+<Step title="Alternative: decompress final video">
+Your final H.265 video already has chapters. You can use it directly or convert it back to H.264 if needed.
+</Step>
+
+</Steps>
+
+## Manual cleanup alternative
+
+If you prefer manual control, you can delete intermediate files directly:
+
+```bash
+# Remove concatenated video
+rm outputs/concatenated_video.mp4
+
+# Remove video with chapters
+rm outputs/concatenated_video_with_chapters.mp4
+```
+
+## Complete cleanup
+
+To remove ALL generated files (including the final output) and start fresh:
+
+```bash
+# WARNING: This deletes everything in the output directory
+rm -rf outputs/*
+```
+
+<Warning>
+This will delete your final optimized video too! Only use this if you want to completely start over.
+</Warning>

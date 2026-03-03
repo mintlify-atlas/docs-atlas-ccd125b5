@@ -1,0 +1,372 @@
+---
+title: Complete workflow
+description: End-to-end tutorial showing the full pipeline from images and videos to final compressed output with chapters
+---
+
+This guide walks you through the complete Build Video workflow, demonstrating how to use all 7 scripts to create a professional video with chapters and compression.
+
+## Overview
+
+The Build Video pipeline consists of these sequential steps:
+
+1. Generate video slides from static images
+2. Create separator/title screens
+3. Concatenate all videos into one file
+4. Generate a chapter draft
+5. Inject edited chapters into the video
+6. Compress the final video
+7. Remove intermediate files
+
+## Prerequisites
+
+Before starting, ensure you have:
+
+- **FFmpeg** installed with libx264 and libx265 support
+- **bc** (basic calculator) for duration calculations
+- Source images in an `inputs/` folder
+- Video clips in an `inputs/` folder (optional)
+
+<Tip>
+Check your FFmpeg codecs with `ffmpeg -codecs | grep -E "libx264|libx265"`
+</Tip>
+
+## Step-by-step workflow
+
+<Steps>
+
+### Set up your configuration
+
+Create a configuration file based on the template:
+
+```bash
+cp config_build_template.rc my_project_config.rc
+```
+
+Edit `my_project_config.rc` to define your project settings:
+
+```bash
+# Common parameters
+export RESOLUTION="1920x1080"
+export FPS=30
+export OUTPUT_DIR="outputs"
+
+# Input images for slides
+INPUT_IMAGES=(
+    "inputs/intro.png"
+    "inputs/content.png"
+    "inputs/outro.png"
+)
+export INPUT_IMAGES_SERIALIZED=$(declare -p INPUT_IMAGES)
+export SLIDE_DURATION=5
+
+# Section separator titles
+SEPARATOR_TITLES=(
+    "Introduction"
+    "Main Content"
+    "Conclusion"
+)
+export SEPARATOR_TITLES_SERIALIZED=$(declare -p SEPARATOR_TITLES)
+export SEPARATOR_DURATION=3
+```
+
+Source your configuration:
+
+```bash
+source my_project_config.rc
+```
+
+### Generate slides from images
+
+Convert static images into video slides:
+
+```bash
+./00-generate_slides_from_files.sh
+```
+
+This script:
+- Reads images from the `INPUT_IMAGES` array
+- Creates 5-second video clips (configurable via `SLIDE_DURATION`)
+- Applies a 1-second fade-in effect
+- Adds silent audio track
+- Outputs to `outputs/*.mp4`
+- Generates `outputs/slide_files.txt` listing all created files
+
+**Output example:**
+```
+🎬 Processing image files into video slides...
+➡️  Encoding: 'inputs/intro.png' -> 'outputs/intro.mp4'
+➡️  Encoding: 'inputs/content.png' -> 'outputs/content.mp4'
+✅ Done! All videos are in "outputs" folder
+```
+
+<Tip>
+The script automatically slugifies filenames: "My Slide.png" becomes "my_slide.mp4"
+</Tip>
+
+### Create separator screens
+
+Generate title cards between sections:
+
+```bash
+./01-create-separators.sh
+```
+
+This script:
+- Creates black screens with centered white text
+- Uses fontsize 80 (customizable in source/01-create-separators.sh:52)
+- Applies fade-in effects
+- Outputs to `outputs/*.mp4`
+- Generates `outputs/separator_files.txt` listing all separators
+
+**Output example:**
+```
+🎬 Starting title clip generation...
+➡️  Generating: outputs/introduction.mp4 (Introduction)
+➡️  Generating: outputs/main_content.mp4 (Main Content)
+✅ Done! All clips are ready in "outputs" folder.
+```
+
+### Define concatenation order
+
+In your config file, specify the exact order for concatenation:
+
+```bash
+INPUT_VIDEOS=(
+    outputs/intro.mp4
+    outputs/introduction.mp4
+    'inputs/demo_video_1.mp4'
+    'inputs/demo_video_2.mp4'
+    outputs/main_content.mp4
+    outputs/content.mp4
+    outputs/conclusion.mp4
+    outputs/outro.mp4
+)
+export INPUT_VIDEOS_SERIALIZED=$(declare -p INPUT_VIDEOS)
+
+TODAY=$(date +%Y%m%d)
+export CONCATENATED_VIDEO_FILENAME="${TODAY}_my_project.mp4"
+export CONCATENATION_MODE="copy"  # Use "recode" if videos have different specs
+```
+
+<Warning>
+Use quotes around filenames with spaces: `'inputs/my video.mp4'`
+</Warning>
+
+Reload your configuration:
+
+```bash
+source my_project_config.rc
+```
+
+### Concatenate all videos
+
+Join all video segments into one file:
+
+```bash
+./02-concatenate.sh
+```
+
+This script supports two modes:
+- **copy mode** (default): Fast, no re-encoding - requires identical video specs
+- **recode mode**: Slower but handles different resolutions/codecs
+
+**Output example:**
+```
+📝 Generating manifest...
+🔗 Joining files in 'copy' mode...
+✨ Success! Your concatenated video is ready at: outputs/20260303_my_project.mp4
+```
+
+<Tip>
+If you get errors about "non-monotonous DTS", switch to `CONCATENATION_MODE="recode"`
+</Tip>
+
+### Generate chapter draft
+
+Create an editable chapter file based on video segments:
+
+```bash
+./03-generate_chapter_draft.sh
+```
+
+This script:
+- Analyzes duration of each input video
+- Generates chapter markers with timestamps
+- Creates human-readable titles from filenames
+- Outputs `outputs/metadata_draft.txt`
+
+**Generated draft example:**
+```
+;FFMETADATA1
+title=My Automated Project
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=5000
+title=Intro
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=5000
+END=8000
+title=Introduction
+```
+
+### Edit chapters manually
+
+Copy the draft and customize chapter titles:
+
+```bash
+cp outputs/metadata_draft.txt outputs/metadata.txt
+```
+
+Edit `outputs/metadata.txt` to:
+- Rename chapters to be more descriptive
+- Remove unwanted chapter markers
+- Adjust the global title
+
+```bash
+;FFMETADATA1
+title=My Complete Tutorial 2026
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=5000
+title=Welcome & Overview
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=5000
+END=45000
+title=Core Concepts Explained
+```
+
+<Tip>
+Keep chapter names concise - they'll appear in video player interfaces
+</Tip>
+
+### Inject chapters into video
+
+Embed the edited chapter metadata:
+
+```bash
+./04-inject_chapters.sh
+```
+
+This script:
+- Reads `outputs/metadata.txt`
+- Injects chapters without re-encoding (codec copy)
+- Outputs a new file with `_with_chapters.mp4` suffix
+
+**Output example:**
+```
+💉 Injecting edited chapters into outputs/20260303_my_project.mp4...
+✨ Done! Video with chapters is available at outputs/20260303_my_project_with_chapters.mp4
+```
+
+### Compress the final video
+
+Optimize file size using H.265/HEVC compression:
+
+```bash
+./05-compress.sh
+```
+
+This script:
+- Uses libx265 codec for superior compression
+- Preserves chapter metadata
+- Compresses audio to AAC 128k
+- Adds `+faststart` flag for web streaming
+- Can optionally strip audio with `STRIP_AUDIO=true`
+
+Default settings:
+- **CRF**: 28 (lower = higher quality, range 0-51)
+- **Preset**: medium (slower = better compression)
+
+**Output example:**
+```
+⚖️  Optimizing video size using H.265 (HEVC)...
+🛠️  Settings: CRF 28 | Preset medium
+🔊 Audio will be compressed to AAC.
+---
+✅ Optimization complete!
+Original size: 450M
+New size:      180M
+📍 Location:   outputs/20260303_my_project_with_chapters_hevc.mp4
+```
+
+<Tip>
+For presentations without narration, use `export STRIP_AUDIO=true` before running 05-compress.sh to remove audio completely
+</Tip>
+
+### Clean up intermediate files
+
+Remove concatenated and non-compressed versions:
+
+```bash
+./06-remove_intermediate_videos.sh
+```
+
+This script deletes:
+- `outputs/${CONCATENATED_VIDEO_FILENAME}` (the uncompressed concatenation)
+- `outputs/${VIDEO_WITH_CHAPTERS_FILENAME}` (the uncompressed version with chapters)
+
+Keeps:
+- Original slide and separator videos
+- The final optimized HEVC video
+
+**Output example:**
+```
+🗑️  Removed intermediate file: outputs/20260303_my_project.mp4
+🗑️  Removed intermediate file: outputs/20260303_my_project_with_chapters.mp4
+```
+
+</Steps>
+
+## Full automation example
+
+You can chain all commands together:
+
+```bash
+#!/bin/bash
+source my_project_config.rc
+
+./00-generate_slides_from_files.sh && \
+./01-create-separators.sh && \
+./02-concatenate.sh && \
+./03-generate_chapter_draft.sh && \
+cp outputs/metadata_draft.txt outputs/metadata.txt && \
+./04-inject_chapters.sh && \
+./05-compress.sh && \
+./06-remove_intermediate_videos.sh
+
+echo "🎉 Complete! Your video is ready."
+```
+
+<Warning>
+The example above doesn't allow for manual chapter editing. For production workflows, pause after step 3 to review and edit `outputs/metadata.txt` before continuing.
+</Warning>
+
+## Verifying the result
+
+Check your final video has chapters:
+
+```bash
+ffprobe -i outputs/*_hevc.mp4 -show_chapters -loglevel quiet
+```
+
+Play the video:
+
+```bash
+ffplay outputs/*_hevc.mp4
+```
+
+Or open in VLC, QuickTime, or any modern video player to see chapter markers in the timeline.
+
+## Next steps
+
+- Learn how to [customize videos](/guides/customization) with different colors, fonts, and codecs
+- Check the [troubleshooting guide](/guides/troubleshooting) if you encounter issues
+- Explore [customization options](/guides/customization) for advanced features

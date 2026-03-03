@@ -1,80 +1,319 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quick start
+description: Create your first video with Build Video in under 5 minutes
 ---
 
-## Get started in three steps
+# Quick start
 
-Get your documentation site running locally and make your first customization.
+This guide walks you through creating a complete video with slides, separators, chapters, and compression. You'll go from source files to a final optimized video.
 
-### Step 1: Set up your local environment
+## What you'll build
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
+A tutorial video that includes:
+
+- Title slide (from an image)
+- Section separator with text overlay
+- Main content (existing video clip)
+- Closing slide
+- Chapter navigation
+- HEVC compression for optimal file size
+
+## Prepare your content
+
+<Steps>
+  <Step title="Create input directory">
+    ```bash
+    mkdir -p inputs outputs
+    ```
+  </Step>
+  
+  <Step title="Add your source files">
+    Place your content in the `inputs/` directory:
     
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
+    - `title.png` - Your title slide image (1920x1080 recommended)
+    - `demo.mp4` - Your main video content
+    - `thanks.png` - Your closing slide
     
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    <Note>
+      For this quickstart, any PNG/JPG images and MP4 video will work. Use your own files or download placeholders.
+    </Note>
+  </Step>
+</Steps>
 
-### Step 2: Deploy your changes
+## Configure your build
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
+Create a configuration file `config_build.rc`:
+
+```bash config_build.rc
+# Common parameters
+export RESOLUTION="1920x1080"
+export FPS=30
+export OUTPUT_DIR="outputs"
+
+# Input images to render as video slides
+INPUT_IMAGES=(
+    "inputs/title.png"
+    "inputs/thanks.png"
+)
+export INPUT_IMAGES_SERIALIZED=$(declare -p INPUT_IMAGES)
+export SLIDE_DURATION=5
+
+# Section separator titles
+SEPARATOR_TITLES=(
+    "Getting Started"
+)
+export SEPARATOR_TITLES_SERIALIZED=$(declare -p SEPARATOR_TITLES)
+export SEPARATOR_DURATION=3
+
+# Videos to concatenate (in order)
+INPUT_VIDEOS=(
+    outputs/title.mp4
+    outputs/getting_started.mp4
+    inputs/demo.mp4
+    outputs/thanks.mp4
+)
+export INPUT_VIDEOS_SERIALIZED=$(declare -p INPUT_VIDEOS)
+
+TODAY=$(date +%Y%m%d)
+export CONCATENATED_VIDEO_FILENAME="${TODAY}_tutorial.mp4"
+export CONCATENATION_MODE="copy"
+
+# Chapter settings
+export DRAFT_METADATA_FILE="metadata_draft.txt"
+export METADATA_FILE="metadata.txt"
+export VIDEO_WITH_CHAPTERS_FILENAME="${CONCATENATED_VIDEO_FILENAME%.mp4}_with_chapters.mp4"
+
+# Compression settings
+export CRF=28
+export COMPRESSION_PRESET="medium"
+export STRIP_AUDIO=false
+export OPTIMIZED_VIDEO_FILENAME="${VIDEO_WITH_CHAPTERS_FILENAME%.mp4}_hevc.mp4"
+```
+
+<Note>
+  The `INPUT_IMAGES_SERIALIZED` and other serialized variables are required for passing bash arrays to the scripts.
+</Note>
+
+## Build your video
+
+Source your configuration and run the scripts in sequence:
+
+<Steps>
+  <Step title="Generate slides from images">
+    ```bash
+    source config_build.rc
+    ./00-generate_slides_from_files.sh
+    ```
     
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    This creates `outputs/title.mp4` and `outputs/thanks.mp4` from your images.
+    
+    Expected output:
+    ```
+    🎬 Processing image files into video slides...
+    ➡️  Encoding: 'inputs/title.png' -> 'outputs/title.mp4'
+    ➡️  Encoding: 'inputs/thanks.png' -> 'outputs/thanks.mp4'
+    ✅ Done! All videos are in "outputs" folder
+    ```
+  </Step>
+  
+  <Step title="Create separator screens">
+    ```bash
+    ./01-create-separators.sh
+    ```
+    
+    Generates black screens with white text for section titles.
+    
+    Expected output:
+    ```
+    🎬 Starting title clip generation...
+    ➡️  Generating: outputs/getting_started.mp4 (Getting Started)
+    ✅ Done! All clips are ready in "outputs" folder.
+    ```
+  </Step>
+  
+  <Step title="Concatenate all clips">
+    ```bash
+    ./02-concatenate.sh
+    ```
+    
+    Merges all videos in the order specified in `INPUT_VIDEOS`.
+    
+    Expected output:
+    ```
+    📝 Generating manifest...
+    🔗 Joining files in 'copy' mode...
+    ✨ Success! Your concatenated video is ready at: outputs/20260303_tutorial.mp4
+    ```
+  </Step>
+  
+  <Step title="Generate chapter draft">
+    ```bash
+    ./03-generate_chapter_draft.sh
+    ```
+    
+    Creates `outputs/metadata_draft.txt` with auto-generated chapters based on clip durations.
+    
+    Expected output:
+    ```
+    📝 Generating editable chapter draft...
+    ✅ Draft generated: outputs/metadata_draft.txt
+    👉 You can now edit this file to remove sections or rename chapters.
+    ```
+  </Step>
+  
+  <Step title="Edit chapter names (optional)">
+    Open `outputs/metadata_draft.txt` and customize chapter titles:
+    
+    ```txt outputs/metadata_draft.txt
+    ;FFMETADATA1
+    title=My Tutorial Video
+    
+    [CHAPTER]
+    TIMEBASE=1/1000
+    START=0
+    END=5000
+    title=Introduction
+    
+    [CHAPTER]
+    TIMEBASE=1/1000
+    START=5000
+    END=8000
+    title=Getting Started
+    
+    [CHAPTER]
+    TIMEBASE=1/1000
+    START=8000
+    END=68000
+    title=Main Demo
+    
+    [CHAPTER]
+    TIMEBASE=1/1000
+    START=68000
+    END=73000
+    title=Conclusion
+    ```
+    
+    Save your changes as `outputs/metadata.txt` (or edit the draft file directly).
+    
+    <Warning>
+      Don't modify the `TIMEBASE`, `START`, or `END` values unless you know what you're doing. Only edit chapter titles.
+    </Warning>
+  </Step>
+  
+  <Step title="Inject chapters">
+    ```bash
+    ./04-inject_chapters.sh
+    ```
+    
+    Applies chapter metadata to your concatenated video.
+    
+    Expected output:
+    ```
+    💉 Injecting edited chapters into outputs/20260303_tutorial.mp4...
+    ✨ Done! Video with chapters is available at outputs/20260303_tutorial_with_chapters.mp4
+    ```
+  </Step>
+  
+  <Step title="Compress the final output">
+    ```bash
+    ./05-compress.sh
+    ```
+    
+    Reduces file size using H.265 (HEVC) encoding while preserving chapters.
+    
+    Expected output:
+    ```
+    🔊 Audio will be compressed to AAC.
+    ⚖️  Optimizing video size using H.265 (HEVC)...
+    🛠️  Settings: CRF 28 | Preset medium
+    ---
+    ✅ Optimization complete!
+    Original size: 245M
+    New size:      98M
+    📍 Location:   outputs/20260303_tutorial_with_chapters_hevc.mp4
+    ```
+  </Step>
+</Steps>
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+## Verify your video
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+Play the final video and test chapter navigation:
 
-### Step 3: Go live
+```bash
+# macOS
+open outputs/*_hevc.mp4
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+# Linux
+xdg-open outputs/*_hevc.mp4
+
+# Or use ffplay
+ffplay outputs/*_hevc.mp4
+```
+
+Verify chapters are present:
+
+```bash
+ffprobe -show_chapters outputs/*_hevc.mp4
+```
+
+You should see output like:
+
+```
+[CHAPTER]
+id=0
+time_base=1/1000
+start=0
+start_time=0.000000
+end=5000
+end_time=5.000000
+TAG:title=Introduction
+
+[CHAPTER]
+id=1
+time_base=1/1000
+start=5000
+...
+```
+
+## Clean up intermediate files
+
+Optionally remove intermediate videos to save disk space:
+
+```bash
+./06-remove_intermediate_videos.sh
+```
+
+<Warning>
+  This script deletes all generated files except the final compressed video. Make sure you're satisfied with the result before running it.
+</Warning>
+
+## Run the full pipeline
+
+Once you're comfortable with each step, chain all commands together:
+
+```bash
+source config_build.rc && \
+./00-generate_slides_from_files.sh && \
+./01-create-separators.sh && \
+./02-concatenate.sh && \
+./03-generate_chapter_draft.sh && \
+cp outputs/metadata_draft.txt outputs/metadata.txt && \
+./04-inject_chapters.sh && \
+./05-compress.sh
+```
+
+<Note>
+  The `cp` command copies the draft metadata as-is. Replace it with your editor to customize chapters: `nano outputs/metadata_draft.txt && mv outputs/metadata_draft.txt outputs/metadata.txt`
+</Note>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
+Now that you've built your first video, explore more advanced features:
 
-<CardGroup cols={2}>
+- **Recode mode**: Learn when to use `CONCATENATION_MODE="recode"` for clips with different specs
+- **Custom transitions**: Add fade effects and crossfades between clips
+- **Batch processing**: Create multiple videos from templates
+- **Audio tracks**: Mix background music and narration
+- **Advanced compression**: Fine-tune CRF and preset values for your use case
 
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+Check out the full documentation for detailed guides on each topic.

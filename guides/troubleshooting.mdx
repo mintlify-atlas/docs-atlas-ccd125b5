@@ -1,0 +1,604 @@
+---
+title: Troubleshooting
+description: Common issues and solutions when working with Build Video scripts
+---
+
+This guide covers common problems you might encounter when using Build Video and how to resolve them.
+
+## Installation and dependencies
+
+### FFmpeg not found
+
+**Error:**
+```
+bash: ffmpeg: command not found
+```
+
+**Solution:**
+
+Install FFmpeg with required codecs:
+
+<Accordion title="Ubuntu/Debian">
+```bash
+sudo apt update
+sudo apt install ffmpeg
+```
+</Accordion>
+
+<Accordion title="macOS (Homebrew)">
+```bash
+brew install ffmpeg
+```
+</Accordion>
+
+<Accordion title="macOS (MacPorts)">
+```bash
+sudo port install ffmpeg
+```
+</Accordion>
+
+<Accordion title="Windows (Chocolatey)">
+```powershell
+choco install ffmpeg
+```
+</Accordion>
+
+Verify installation:
+```bash
+ffmpeg -version
+```
+
+### Missing codecs
+
+**Error:**
+```
+Unknown encoder 'libx265'
+```
+
+**Solution:**
+
+Check available encoders:
+```bash
+ffmpeg -encoders | grep -E "264|265|hevc"
+```
+
+If libx265 is missing, reinstall FFmpeg with full codec support:
+
+```bash
+# Ubuntu/Debian
+sudo apt install ffmpeg libx265-dev
+
+# macOS
+brew reinstall ffmpeg --with-libx265
+```
+
+<Tip>
+If libx265 is unavailable, you can use libx264 instead by editing source/05-compress.sh:37 and changing `-c:v libx265` to `-c:v libx264`
+</Tip>
+
+### bc command not found
+
+**Error when running 03-generate_chapter_draft.sh:**
+```
+./03-generate_chapter_draft.sh: line 32: bc: command not found
+```
+
+**Solution:**
+
+Install basic calculator:
+```bash
+# Ubuntu/Debian
+sudo apt install bc
+
+# macOS
+brew install bc
+```
+
+## Configuration issues
+
+### No input images specified
+
+**Error:**
+```
+❌ Error: No input images specified.
+```
+
+**Solution:**
+
+Ensure you've set and exported the `INPUT_IMAGES_SERIALIZED` variable:
+
+```bash
+INPUT_IMAGES=(
+    "inputs/image1.png"
+    "inputs/image2.png"
+)
+export INPUT_IMAGES_SERIALIZED=$(declare -p INPUT_IMAGES)
+
+# Then run the script
+./00-generate_slides_from_files.sh
+```
+
+Or source your config file:
+```bash
+source my_project_config.rc
+./00-generate_slides_from_files.sh
+```
+
+### File not found errors
+
+**Error:**
+```
+❌ File not found: inputs/slide1.png. Skipping...
+```
+
+**Solution:**
+
+1. Verify the file exists:
+```bash
+ls -la inputs/slide1.png
+```
+
+2. Check the file path is correct (relative to where you run the script)
+
+3. Ensure no typos in filename (case-sensitive on Linux/macOS)
+
+4. If path has spaces, use quotes:
+```bash
+INPUT_IMAGES=(
+    "inputs/my slide.png"  # Correct
+)
+```
+
+<Warning>
+Avoid special characters in filenames (`#`, `@`, `&`, etc.). Use underscores or hyphens instead.
+</Warning>
+
+### Variables not persisting
+
+**Problem:** Configuration variables reset between script runs.
+
+**Solution:**
+
+Always source your config file before running scripts:
+
+```bash
+# Create a run script
+cat > run.sh << 'EOF'
+#!/bin/bash
+source my_project_config.rc
+
+./00-generate_slides_from_files.sh
+./01-create-separators.sh
+./02-concatenate.sh
+EOF
+
+chmod +x run.sh
+./run.sh
+```
+
+Or export variables in your shell profile:
+```bash
+echo 'source ~/projects/video/my_project_config.rc' >> ~/.bashrc
+```
+
+## Encoding issues
+
+### Non-monotonous DTS in output stream
+
+**Error during concatenation:**
+```
+[mp4 @ 0x...] Non-monotonous DTS in output stream 0:0
+```
+
+**Solution:**
+
+Switch from `copy` mode to `recode` mode:
+
+```bash
+export CONCATENATION_MODE="recode"
+./02-concatenate.sh
+```
+
+This re-encodes all clips to ensure compatible timestamps.
+
+<Tip>
+This issue occurs when mixing videos with different frame rates or timebases. Recoding normalizes all videos to the same specs.
+</Tip>
+
+### Invalid framerate error
+
+**Error:**
+```
+Invalid frame rate: 0/0
+```
+
+**Solution:**
+
+Explicitly set FPS:
+```bash
+export FPS=30
+./00-generate_slides_from_files.sh
+```
+
+### Output file is empty or corrupted
+
+**Symptoms:** Video file exists but has 0 bytes or won't play.
+
+**Solution:**
+
+1. Remove the `-loglevel error` flag to see full FFmpeg output:
+
+Edit the script and remove `-hide_banner -loglevel error` temporarily:
+
+```bash
+ffmpeg -y -loop 1 -r "${FPS}" -i "$file" \
+    -vf "format=yuv420p,scale=${FF_RES}" \
+    -t "${DURATION}" \
+    -c:v libx264 \
+    "${output_file}"
+    # Removed: -hide_banner -loglevel error
+```
+
+2. Check for disk space:
+```bash
+df -h
+```
+
+3. Verify input file integrity:
+```bash
+ffprobe -v error inputs/your_file.png
+```
+
+### Encoding takes too long
+
+**Problem:** Compression step runs for hours.
+
+**Solution:**
+
+Use faster preset:
+```bash
+export COMPRESSION_PRESET="veryfast"
+export CRF=28
+./05-compress.sh
+```
+
+Or skip compression entirely during testing:
+```bash
+# Use the _with_chapters.mp4 file directly
+# Skip running 05-compress.sh
+```
+
+<Tip>
+For a 10-minute 1080p video:
+- `veryfast` preset: ~2-3 minutes
+- `medium` preset: ~5-8 minutes
+- `veryslow` preset: ~20-30 minutes
+</Tip>
+
+## Chapter issues
+
+### Metadata file not found
+
+**Error:**
+```
+❌ Error: outputs/metadata.txt not found. Run the generator first.
+```
+
+**Solution:**
+
+Create the metadata file:
+
+```bash
+# Generate draft
+./03-generate_chapter_draft.sh
+
+# Copy and edit
+cp outputs/metadata_draft.txt outputs/metadata.txt
+
+# Then inject
+./04-inject_chapters.sh
+```
+
+### Chapters don't appear in video player
+
+**Problem:** Video plays fine but no chapter markers show.
+
+**Possible causes:**
+
+1. **Player doesn't support chapters** - Try VLC, QuickTime, or mpv
+
+2. **Chapters were lost during compression** - Verify chapters exist:
+```bash
+ffprobe -show_chapters outputs/your_video_hevc.mp4
+```
+
+If no chapters appear, check source/05-compress.sh:41 includes `-map_metadata 0`:
+```bash
+ffmpeg -y -i "${INPUT_VIDEO}" \
+    -c:v libx265 \
+    -crf "${CRF}" \
+    -preset "${COMPRESSION_PRESET}" \
+    ${AUDIO_OPTS} \
+    -map_metadata 0 \
+    -movflags +faststart \
+    "${FINAL_OPTIMIZED}"
+```
+
+3. **Chapters in wrong format** - Validate `metadata.txt` syntax:
+```
+;FFMETADATA1
+title=My Video
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=5000
+title=Chapter One
+```
+
+<Warning>
+Ensure there's a blank line after `;FFMETADATA1` and after `title=My Video`
+</Warning>
+
+### Chapter timings are wrong
+
+**Problem:** Chapters start at wrong times.
+
+**Solution:**
+
+Regenerate the draft to recalculate timings:
+
+```bash
+./03-generate_chapter_draft.sh
+cp outputs/metadata_draft.txt outputs/metadata.txt
+# Edit chapter names only, keep START/END values
+vim outputs/metadata.txt
+./04-inject_chapters.sh
+```
+
+<Tip>
+Chapter timestamps are in milliseconds with `TIMEBASE=1/1000`. Double-check your math if editing manually.
+</Tip>
+
+## Permission issues
+
+### Permission denied when running scripts
+
+**Error:**
+```
+bash: ./00-generate_slides_from_files.sh: Permission denied
+```
+
+**Solution:**
+
+Make scripts executable:
+```bash
+chmod +x *.sh
+```
+
+Or run with bash explicitly:
+```bash
+bash 00-generate_slides_from_files.sh
+```
+
+### Cannot create directory
+
+**Error:**
+```
+mkdir: cannot create directory 'outputs': Permission denied
+```
+
+**Solution:**
+
+1. Check current directory permissions:
+```bash
+ls -la
+```
+
+2. Change output directory to a writable location:
+```bash
+export OUTPUT_DIR="$HOME/video_outputs"
+mkdir -p "$HOME/video_outputs"
+```
+
+3. Or fix permissions:
+```bash
+sudo chown -R $USER:$USER .
+```
+
+## Quality and output issues
+
+### Video looks pixelated or low quality
+
+**Solution:**
+
+1. Lower the CRF value (higher quality):
+```bash
+export CRF=22  # Was 28
+./05-compress.sh
+```
+
+2. Use slower preset:
+```bash
+export COMPRESSION_PRESET="slow"
+./05-compress.sh
+```
+
+3. Check input resolution matches output:
+```bash
+ffprobe -v error -select_streams v:0 -show_entries stream=width,height inputs/image.png
+```
+
+### File size is too large
+
+**Problem:** Final video is several gigabytes.
+
+**Solution:**
+
+1. Ensure you ran compression step:
+```bash
+./05-compress.sh
+```
+
+2. Increase CRF (lower quality, smaller file):
+```bash
+export CRF=32
+./05-compress.sh
+```
+
+3. Reduce resolution:
+```bash
+export RESOLUTION="1280x720"
+# Re-run from step 00 or use recode mode in concatenation
+```
+
+4. Strip audio if not needed:
+```bash
+export STRIP_AUDIO=true
+./05-compress.sh
+```
+
+### Audio is out of sync
+
+**Problem:** Audio doesn't match video timing.
+
+**Solution:**
+
+Use recode mode during concatenation:
+```bash
+export CONCATENATION_MODE="recode"
+./02-concatenate.sh
+```
+
+This normalizes audio and video streams.
+
+### Black bars around video
+
+**Problem:** Video has black borders (letterboxing/pillarboxing).
+
+**Solution:**
+
+Input images have different aspect ratios than output. Either:
+
+1. **Crop and scale** - Edit source/00-generate_slides_from_files.sh:57:
+```bash
+-vf "format=yuv420p,scale=${FF_RES}:force_original_aspect_ratio=increase,crop=${FF_RES}"
+```
+
+2. **Pre-process images** to match target resolution:
+```bash
+for img in inputs/*.png; do
+    ffmpeg -i "$img" -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080" "inputs/processed/$(basename "$img")"
+done
+```
+
+## Performance optimization
+
+### Speed up processing
+
+1. **Use hardware acceleration** (if available):
+
+Edit scripts to use GPU encoding:
+
+```bash
+# NVIDIA (NVENC)
+-c:v h264_nvenc -preset p4 -cq 28
+
+# AMD (AMF)
+-c:v h264_amf -quality quality -qp_i 28
+
+# Intel (QSV)
+-c:v h264_qsv -preset medium -global_quality 28
+```
+
+2. **Reduce resolution during testing**:
+```bash
+export RESOLUTION="1280x720"
+```
+
+3. **Process slides in parallel**:
+
+Edit source/00-generate_slides_from_files.sh to add `&` after ffmpeg command and `wait` at the end:
+
+```bash
+for file in "${INPUT_IMAGES[@]}"; do
+    # ... existing code ...
+    ffmpeg -y -loop 1 -r "${FPS}" -i "$file" \
+        -vf "format=yuv420p,scale=${FF_RES}" \
+        -t "${DURATION}" -c:v libx264 \
+        "${output_file}" -hide_banner -loglevel error &
+    
+    echo "${output_file}" >> "${generated_slide_files}"
+done
+
+wait  # Wait for all background jobs to finish
+```
+
+<Warning>
+Parallel encoding uses significantly more CPU and memory. Monitor system resources with `htop`.
+</Warning>
+
+## Getting help
+
+### Enable verbose logging
+
+Remove `-hide_banner -loglevel error` from any script to see full FFmpeg output:
+
+```bash
+# Before
+ffmpeg -y -i input.mp4 output.mp4 -hide_banner -loglevel error
+
+# After (shows all warnings and info)
+ffmpeg -y -i input.mp4 output.mp4
+```
+
+### Check FFmpeg capabilities
+
+```bash
+# List all available encoders
+ffmpeg -encoders
+
+# List all available formats
+ffmpeg -formats
+
+# List available filters
+ffmpeg -filters
+
+# Get detailed codec info
+ffmpeg -h encoder=libx265
+```
+
+### Validate video files
+
+```bash
+# Check video integrity
+ffmpeg -v error -i video.mp4 -f null - 2>error.log
+
+# Show detailed video information
+ffprobe -v quiet -print_format json -show_format -show_streams video.mp4
+```
+
+### Debug configuration
+
+Print all relevant environment variables:
+
+```bash
+echo "Resolution: $RESOLUTION"
+echo "FPS: $FPS"
+echo "Output dir: $OUTPUT_DIR"
+echo "CRF: $CRF"
+echo "Preset: $COMPRESSION_PRESET"
+
+# Show all VIDEO/BUILD related variables
+env | grep -E "RESOLUTION|FPS|OUTPUT|CRF|PRESET|DURATION" | sort
+```
+
+## Still having issues?
+
+If your problem isn't covered here:
+
+1. Check the [complete workflow guide](/guides/complete-workflow) to ensure you're following the correct sequence
+2. Review your [customization settings](/guides/customization) for conflicts
+3. Search existing issues on the [Build Video GitHub repository](https://github.com)
+4. Create a minimal reproducible example with a single test file
+5. Check FFmpeg documentation for filter-specific issues: https://ffmpeg.org/documentation.html
