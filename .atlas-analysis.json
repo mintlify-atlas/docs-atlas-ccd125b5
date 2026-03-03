@@ -1,0 +1,66 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Build Video",
+  "projectDescription": "Collection of ffmpeg-based scripts to merge, generate, and optimize videos with chapters and compression",
+  "theme": "aspen",
+  "primaryColor": "#E94E77",
+  "lightColor": "#FFA4B9",
+  "darkColor": "#C41E3A",
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get Started",
+        "pages": [
+          "introduction",
+          "installation",
+          "quickstart"
+        ]
+      },
+      {
+        "group": "Configuration",
+        "pages": [
+          "configuration/overview",
+          "configuration/parameters"
+        ]
+      },
+      {
+        "group": "Scripts Reference",
+        "pages": [
+          "scripts/generate-slides",
+          "scripts/create-separators",
+          "scripts/concatenate",
+          "scripts/generate-chapters",
+          "scripts/inject-chapters",
+          "scripts/compress",
+          "scripts/cleanup"
+        ]
+      },
+      {
+        "group": "Guides",
+        "pages": [
+          "guides/complete-workflow",
+          "guides/customization",
+          "guides/troubleshooting"
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Generate video slides from static images",
+    "Create animated title/separator screens",
+    "Concatenate multiple video clips with configurable modes",
+    "Auto-generate chapter metadata from file names",
+    "Inject chapters into videos for better navigation",
+    "Compress videos using H.265/HEVC codec",
+    "Automated cleanup of intermediate files"
+  ],
+  "publicApiSurface": [
+    "00-generate_slides_from_files.sh",
+    "01-create-separators.sh",
+    "02-concatenate.sh",
+    "03-generate_chapter_draft.sh",
+    "04-inject_chapters.sh",
+    "05-compress.sh",
+    "06-remove_intermediate_videos.sh"
+  ]
+}
